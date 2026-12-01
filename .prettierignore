@@ -4,5 +4,6 @@ coverage
 playwright-report
 test-results
 package-lock.json
+server/src/generated
 # The spec is edited only via `spec:` PRs (§20); don't let `npm run format` rewrite it.
 requirements.md

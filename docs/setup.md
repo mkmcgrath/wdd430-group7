@@ -1,23 +1,49 @@
 # Local setup
 
-> **Status:** scaffold only (T-F-1). The full step-by-step guide for Windows, macOS and Linux,
-> including the database and troubleshooting, is part of T-C-6.
+> **Status:** scaffold + database (T-F-1, T-F-4). The full step-by-step guide for Windows, macOS
+> and Linux, including troubleshooting, is part of T-C-6.
 
 ## Prerequisites
 
 - **Node.js 22** (see `.nvmrc`). With nvm: `nvm install && nvm use`.
 - npm (bundled with Node).
+- **Docker** with Compose, for the local Postgres. Alternative: a free personal Neon database
+  (paste its pooled URL into `DATABASE_URL` and its direct URL into `DIRECT_URL` in `.env`).
 
 ## Quick start (what works today)
 
 ```sh
 nvm use
-npm install
+npm install               # also generates the Prisma client
 cp .env.example .env
-npm run dev            # server on http://localhost:3000
+docker compose up -d db   # Postgres 16 on localhost:5432
+npm run db:deploy         # apply migrations
+npm run db:seed           # load the passages (safe to re-run)
+npm run dev               # server on http://localhost:3000
 ```
 
-Check it: `curl http://localhost:3000/api/v1/health` → `{"status":"ok"}`.
+Check it: `curl http://localhost:3000/api/v1/health` → `{"status":"ok"}`. With the database
+stopped it returns 503.
+
+## Database
+
+| Task                         | Command                                                       |
+| ---------------------------- | ------------------------------------------------------------- |
+| Start / stop Postgres        | `docker compose up -d db` / `docker compose down`             |
+| Wipe local data              | `docker compose down -v`                                      |
+| Apply committed migrations   | `npm run db:deploy`                                           |
+| Change the schema            | edit `server/prisma/schema.prisma`, then `npm run db:migrate` |
+| Reset the DB and re-seed     | `npm run db:reset` (deletes all local data)                   |
+| Regenerate the Prisma client | `npm run db:generate -w @keyclashr/server`                    |
+
+- Prisma 7 reads the connection URL from `server/prisma.config.ts` (`DIRECT_URL`), not from the
+  schema file. The app connects with `DATABASE_URL` through the `pg` driver adapter.
+- The generated client lives in `server/src/generated/` and is git-ignored. It is regenerated on
+  `npm install` and `npm run build`.
+- Passages are in `server/prisma/seed-data/passages.json`. The seed validates every entry against
+  the §7.6 rules and stops with a list of problems if any fail. A unit test checks the same file.
+- `npm run test` includes integration tests that need the database running and migrated.
+  They are skipped when no `.env` / `DATABASE_URL` is present.
 
 ## Scripts
 
@@ -31,7 +57,7 @@ Check it: `curl http://localhost:3000/api/v1/health` → `{"status":"ok"}`.
 | `npm run format` / `format:check`                           | Prettier write / check                                                   |
 | `npm run test`                                              | Vitest across all workspaces (`npm run test -- --coverage` for coverage) |
 | `npm run test:e2e`                                          | Playwright (added in T-D-3)                                              |
-| `npm run db:migrate` / `db:deploy` / `db:seed` / `db:reset` | Prisma (added in T-F-4)                                                  |
+| `npm run db:migrate` / `db:deploy` / `db:seed` / `db:reset` | Prisma migrations and seed (see [Database](#database))                   |
 
 ## How `shared` is resolved
 
@@ -61,5 +87,8 @@ Exact versions are locked in `package-lock.json`. Recorded at scaffold time (202
 | pino / pino-http          | 10.4.0 / 11.0.0 |                                                                                |
 | supertest                 | 7.3.2           |                                                                                |
 | tsx                       | 4.23.15         |                                                                                |
+| prisma / @prisma/client   | 7.10.1          | npm's `latest` tag points at an 8.0 release candidate; 7.x is the stable line  |
+| @prisma/adapter-pg (+ pg) | 7.10.1 (8.23.1) | Prisma 7 requires a driver adapter                                             |
+| Postgres (Docker image)   | 16-alpine       | Same major version as CI (§18.1)                                               |
 
-Client, Prisma and Playwright versions are added by T-F-5, T-F-4 and T-D-3.
+Client and Playwright versions are added by T-F-5 and T-D-3.
