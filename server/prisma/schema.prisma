@@ -1,0 +1,105 @@
+// Data model (requirements.md §12.2). Prisma 7: the connection URL lives in prisma.config.ts,
+// and the app connects through the pg driver adapter (src/db/prisma.ts).
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum RaceMode {
+  SOLO
+  DUEL
+}
+
+enum ParticipantStatus {
+  FINISHED
+  DNF
+  FORFEIT
+}
+
+enum RaceResult {
+  WIN
+  LOSS
+  DRAW
+}
+
+model User {
+  id                 String            @id @default(uuid()) @db.Uuid
+  username           String            @db.VarChar(20)
+  usernameNormalized String            @unique @db.VarChar(20) // lowercase
+  email              String            @unique @db.VarChar(254) // stored lowercase
+  passwordHash       String
+  createdAt          DateTime          @default(now()) @db.Timestamptz
+  sessions           Session[]
+  participations     RaceParticipant[]
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  tokenHash String   @unique // sha256(token) hex; raw token only in cookie
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @db.Timestamptz
+  createdAt DateTime @default(now()) @db.Timestamptz
+
+  @@index([userId])
+}
+
+model Passage {
+  id         String     @id @default(uuid()) @db.Uuid
+  text       String
+  textHash   String     @unique @db.Char(64) // sha256(text), for idempotent seeding
+  source     String     @db.VarChar(200)
+  difficulty Difficulty
+  charCount  Int
+  createdAt  DateTime   @default(now()) @db.Timestamptz
+  races      Race[]
+}
+
+model Race {
+  id           String            @id @default(uuid()) @db.Uuid
+  mode         RaceMode
+  passageId    String            @db.Uuid
+  passage      Passage           @relation(fields: [passageId], references: [id])
+  startedAt    DateTime          @db.Timestamptz
+  endedAt      DateTime          @db.Timestamptz
+  participants RaceParticipant[]
+
+  @@index([startedAt])
+}
+
+model RaceParticipant {
+  id              String            @id @default(uuid()) @db.Uuid
+  raceId          String            @db.Uuid
+  race            Race              @relation(fields: [raceId], references: [id], onDelete: Cascade)
+  userId          String?           @db.Uuid
+  user            User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  displayName     String            @db.VarChar(20)
+  isGuest         Boolean
+  place           Int? // 1 | 2 for DUEL; null for SOLO
+  result          RaceResult? // null for SOLO
+  status          ParticipantStatus
+  wpm             Float
+  accuracy        Float // 0..1
+  durationMs      Int
+  charsTyped      Int
+  totalKeystrokes Int
+  errorKeystrokes Int
+  wpmSamples      Json // WpmSample[] = { t: number; wpm: number }[]
+  createdAt       DateTime          @default(now()) @db.Timestamptz
+
+  @@index([userId, createdAt])
+  @@index([raceId])
+}

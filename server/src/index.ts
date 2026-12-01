@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { EnvError, loadEnv, type Env } from './config/env.js';
-import type { PingDb } from './http/health.js';
+import { createPingDb, createPrisma } from './db/prisma.js';
 import { createLogger } from './logger.js';
 import { registerGracefulShutdown } from './shutdown.js';
 
@@ -20,9 +20,7 @@ function readEnvOrExit(): Env {
 const env = readEnvOrExit();
 const logger = createLogger(env.LOG_LEVEL);
 
-// TODO(T-F-4): replace with a Prisma `SELECT 1` once server/src/db/prisma.ts exists.
-// Until then /health reports ok without touching the database.
-const pingDb: PingDb = () => Promise.resolve();
+const prisma = createPrisma(env.DATABASE_URL);
 
 // Same relative path from src/ (tsx) and dist/ (node): server/<src|dist>/ → client/dist
 const clientDistDir = fileURLToPath(new URL('../../client/dist', import.meta.url));
@@ -33,13 +31,13 @@ if (!hasClientBuild && env.NODE_ENV === 'production') {
 
 const app = createApp({
   logger,
-  pingDb,
+  pingDb: createPingDb(prisma),
   trustProxy: env.NODE_ENV === 'production',
   ...(hasClientBuild ? { clientDistDir } : {}),
 });
 
 const server = createServer(app);
-registerGracefulShutdown(server, logger);
+registerGracefulShutdown(server, logger, [{ name: 'prisma', close: () => prisma.$disconnect() }]);
 
 server.listen(env.PORT, () => {
   logger.info({ port: env.PORT, env: env.NODE_ENV }, 'server listening');
