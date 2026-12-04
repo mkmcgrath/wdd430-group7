@@ -1,7 +1,7 @@
 # Local setup
 
-> **Status:** scaffold + database (T-F-1, T-F-4). The full step-by-step guide for Windows, macOS
-> and Linux, including troubleshooting, is part of T-C-6.
+> **Status:** scaffold, database and client skeleton (T-F-1, T-F-4, T-F-5). The full step-by-step
+> guide for Windows, macOS and Linux, including troubleshooting, is part of T-C-6.
 
 ## Prerequisites
 
@@ -19,11 +19,30 @@ cp .env.example .env
 docker compose up -d db   # Postgres 16 on localhost:5432
 npm run db:deploy         # apply migrations
 npm run db:seed           # load the passages (safe to re-run)
-npm run dev               # server on http://localhost:3000
+npm run dev               # client on http://localhost:5173, API server on :3000
 ```
 
-Check it: `curl http://localhost:3000/api/v1/health` → `{"status":"ok"}`. With the database
-stopped it returns 503.
+Open http://localhost:5173. Vite serves the React client with hot reload and proxies `/api` and
+`/socket.io` to the Express server on port 3000, so the browser only ever talks to one origin
+(same as production).
+
+Check the API: `curl http://localhost:5173/api/v1/health` (or port 3000 directly) →
+`{"status":"ok"}`. With the database stopped it returns 503.
+
+To try the production build locally: `npm run build`, then `npm run start:prod`, and open
+http://localhost:3000. Express serves `client/dist` with the SPA fallback.
+
+## Client
+
+- Source is in `client/src`: `app/` (providers, router, layout, error boundary), `pages/` (one
+  file per route; all but Home are lazy-loaded), `components/ui/` (presentational building
+  blocks), `lib/` (`apiClient<T>()`, `queryKeys`, `usePageTitle`).
+- Call the REST API only through `apiClient(path, { method, body, schema })`. It prefixes
+  `/api/v1`, parses the response with the Zod schema you pass, and throws `ApiClientError` (with a
+  shared `ErrorCode`, the HTTP status and `details`) on any failure.
+- Each page calls `usePageTitle('Stats')` and renders its one `h1` with `<PageHeading>`, which
+  moves focus to the heading after client-side navigation (NFR-A11Y-11).
+- Client tests run in jsdom with Testing Library and are part of `npm run test`.
 
 ## Database
 
@@ -49,7 +68,7 @@ stopped it returns 503.
 
 | Script                                                      | What it does                                                             |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `npm run dev`                                               | Server (`tsx watch`) and, once it exists, the Vite client together       |
+| `npm run dev`                                               | Vite client (:5173) and the server (`tsx watch`, :3000) together         |
 | `npm run build`                                             | Builds `shared` → `server` → `client`                                    |
 | `npm run start:prod`                                        | Runs migrations, then `node server/dist/index.js`                        |
 | `npm run lint`                                              | ESLint over the whole repo                                               |
@@ -91,4 +110,19 @@ Exact versions are locked in `package-lock.json`. Recorded at scaffold time (202
 | @prisma/adapter-pg (+ pg) | 7.10.1 (8.23.1) | Prisma 7 requires a driver adapter                                             |
 | Postgres (Docker image)   | 16-alpine       | Same major version as CI (§18.1)                                               |
 
-Client and Playwright versions are added by T-F-5 and T-D-3.
+Client packages, recorded 2026-12-04 (T-F-5):
+
+| Package                         | Version         | Notes                                                          |
+| ------------------------------- | --------------- | -------------------------------------------------------------- |
+| react / react-dom               | 19.3.1          |                                                                |
+| react-router                    | 8.5.3           | Declarative (library) mode: `BrowserRouter`, `Routes`          |
+| @tanstack/react-query           | 5.108.4         |                                                                |
+| vite                            | 8.4.1           | Also used by Vitest                                            |
+| @vitejs/plugin-react            | 6.3.1           | Dev only; Vite's React plugin                                  |
+| tailwindcss / @tailwindcss/vite | 4.3.5           | v4: no `tailwind.config.js`, CSS entry `@import 'tailwindcss'` |
+| @testing-library/react (+ dom)  | 16.3.3 (10.4.2) | Dev only                                                       |
+| jsdom                           | 31.0.1          | Dev only; browser environment for client tests                 |
+
+react-router 8 declares `engines.node >= 22.22`. Use a current Node 22 (`nvm install 22`).
+
+Playwright versions are added by T-D-3.
