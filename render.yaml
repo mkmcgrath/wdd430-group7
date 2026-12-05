@@ -5,6 +5,8 @@ services:
     name: keyclashr
     runtime: node
     plan: free
+    # Same region as the Neon database (AWS us-west-2), to keep query latency low.
+    region: oregon
     branch: main
     # Node version comes from .nvmrc.
     # NODE_ENV=production also applies at build time, and npm ci would then skip devDependencies
