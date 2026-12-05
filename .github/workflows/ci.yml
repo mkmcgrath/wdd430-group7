@@ -1,6 +1,5 @@
 # CI pipeline (§18.1). Runs on every pull request and every push to main.
 # Branch protection on main requires every job here to pass.
-# The `e2e` job is added with the Playwright harness (T-D-3).
 name: CI
 
 on:
@@ -79,3 +78,48 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+
+  e2e:
+    name: e2e
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: keyclashr
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d keyclashr"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/keyclashr
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/keyclashr
+      # The Playwright webServer (e2e/playwright.config.ts) starts the production build against this
+      # database with the short timing overrides from §17.3.
+      E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/keyclashr
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run db:deploy
+      - run: npm run db:seed
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: e2e/playwright-report/
+          retention-days: 14
