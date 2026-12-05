@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  createTypingState,
-  typingReducer,
-} from './typingReducer.js';
+import { createTypingState, typingReducer } from './typingReducer.js';
+import { ERROR_BUFFER_MAX } from '@keyclashr/shared';
 
 describe('typingReducer', () => {
   it('initializes the typing state correctly', () => {
@@ -45,11 +43,8 @@ describe('typingReducer', () => {
     expect(result.hasError).toBe(true);
   });
 
-    it('removes an incorrect character with backspace', () => {
-    const state = typingReducer(
-      createTypingState('Hello world'),
-      { type: 'INSERT', text: 'Helx' },
-    );
+  it('removes an incorrect character with backspace', () => {
+    const state = typingReducer(createTypingState('Hello world'), { type: 'INSERT', text: 'Helx' });
 
     const result = typingReducer(state, {
       type: 'BACKSPACE',
@@ -63,10 +58,10 @@ describe('typingReducer', () => {
   });
 
   it('commits a correct word when space is pressed', () => {
-    const result = typingReducer(
-      createTypingState('Hello world'),
-      { type: 'INSERT', text: 'Hello ' },
-    );
+    const result = typingReducer(createTypingState('Hello world'), {
+      type: 'INSERT',
+      text: 'Hello ',
+    });
 
     expect(result.committed).toBe(6);
     expect(result.position).toBe(6);
@@ -75,10 +70,10 @@ describe('typingReducer', () => {
   });
 
   it('rejects an early space as an error', () => {
-    const result = typingReducer(
-      createTypingState('Hello world'),
-      { type: 'INSERT', text: 'Hel ' },
-    );
+    const result = typingReducer(createTypingState('Hello world'), {
+      type: 'INSERT',
+      text: 'Hel ',
+    });
 
     expect(result.committed).toBe(0);
     expect(result.position).toBe(3);
@@ -87,10 +82,10 @@ describe('typingReducer', () => {
   });
 
   it('prevents backspacing into committed words', () => {
-    const state = typingReducer(
-      createTypingState('Hello world'),
-      { type: 'INSERT', text: 'Hello ' },
-    );
+    const state = typingReducer(createTypingState('Hello world'), {
+      type: 'INSERT',
+      text: 'Hello ',
+    });
 
     const result = typingReducer(state, {
       type: 'BACKSPACE',
@@ -102,10 +97,10 @@ describe('typingReducer', () => {
   });
 
   it('deletes the current word', () => {
-    const state = typingReducer(
-      createTypingState('Hello world'),
-      { type: 'INSERT', text: 'Hello wor' },
-    );
+    const state = typingReducer(createTypingState('Hello world'), {
+      type: 'INSERT',
+      text: 'Hello wor',
+    });
 
     const result = typingReducer(state, {
       type: 'DELETE_WORD',
@@ -117,10 +112,10 @@ describe('typingReducer', () => {
   });
 
   it('finishes the passage without a trailing space', () => {
-    const result = typingReducer(
-      createTypingState('Hello world'),
-      { type: 'INSERT', text: 'Hello world' },
-    );
+    const result = typingReducer(createTypingState('Hello world'), {
+      type: 'INSERT',
+      text: 'Hello world',
+    });
 
     expect(result.finished).toBe(true);
     expect(result.position).toBe(11);
@@ -128,18 +123,85 @@ describe('typingReducer', () => {
   });
 
   it('resets the typing engine', () => {
-    const state = typingReducer(
-      createTypingState('Hello world'),
-      { type: 'INSERT', text: 'Helx' },
-    );
+    const state = typingReducer(createTypingState('Hello world'), { type: 'INSERT', text: 'Helx' });
 
     const result = typingReducer(state, {
       type: 'RESET',
       passage: 'New passage',
     });
 
-    expect(result).toEqual(
-      createTypingState('New passage'),
-    );
+    expect(result).toEqual(createTypingState('New passage'));
+  });
+
+  it('counts every character after an unresolved error', () => {
+    const result = typingReducer(createTypingState('Hello world'), {
+      type: 'INSERT',
+      text: 'Hexlo',
+    });
+
+    expect(result.position).toBe(2);
+    expect(result.totalKeystrokes).toBe(5);
+    expect(result.errorKeystrokes).toBe(3);
+    expect(result.hasError).toBe(true);
+  });
+
+  it('enforces the error buffer limit', () => {
+    const result = typingReducer(createTypingState('Hello world'), {
+      type: 'INSERT',
+      text: 'x'.repeat(ERROR_BUFFER_MAX + 5),
+    });
+
+    expect(result.input.length).toBe(ERROR_BUFFER_MAX);
+    expect(result.totalKeystrokes).toBe(ERROR_BUFFER_MAX);
+    expect(result.errorKeystrokes).toBe(ERROR_BUFFER_MAX);
+    expect(result.position).toBe(0);
+  });
+
+  it('allows correct typing after fixing an error', () => {
+    const state = typingReducer(createTypingState('Hello world'), { type: 'INSERT', text: 'Helx' });
+
+    const corrected = typingReducer(state, {
+      type: 'BACKSPACE',
+    });
+
+    const result = typingReducer(corrected, {
+      type: 'INSERT',
+      text: 'lo ',
+    });
+
+    expect(result.position).toBe(6);
+    expect(result.hasError).toBe(false);
+    expect(result.errorKeystrokes).toBe(1);
+    expect(result.totalKeystrokes).toBe(7);
+  });
+
+  it('ignores input after passage completion', () => {
+    const state = typingReducer(createTypingState('Hello'), { type: 'INSERT', text: 'Hello' });
+
+    const result = typingReducer(state, {
+      type: 'INSERT',
+      text: ' extra',
+    });
+
+    expect(result).toEqual(state);
+  });
+
+  it('decreases position when backspacing a correct character', () => {
+    const state = typingReducer(createTypingState('Hello world'), { type: 'INSERT', text: 'Hel' });
+
+    const result = typingReducer(state, {
+      type: 'BACKSPACE',
+    });
+
+    expect(result.position).toBe(2);
+    expect(result.totalKeystrokes).toBe(3);
+    expect(result.errorKeystrokes).toBe(0);
+  });
+
+  it('handles an empty passage', () => {
+    const state = createTypingState('');
+
+    expect(state.finished).toBe(true);
+    expect(state.position).toBe(0);
   });
 });

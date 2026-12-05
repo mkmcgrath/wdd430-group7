@@ -1,4 +1,4 @@
-import { ERROR_BUFFER_MAX } from '../../../../shared/src/constants.js';
+import { ERROR_BUFFER_MAX } from '@keyclashr/shared';
 
 export type TypingState = Readonly<{
   passage: string;
@@ -37,21 +37,14 @@ function currentWord(state: TypingState): string {
 function correctPrefixLength(input: string, expected: string): number {
   let length = 0;
 
-  while (
-    length < input.length &&
-    length < expected.length &&
-    input[length] === expected[length]
-  ) {
+  while (length < input.length && length < expected.length && input[length] === expected[length]) {
     length++;
   }
 
   return length;
 }
 
-function updateInput(
-  state: TypingState,
-  input: string,
-): TypingState {
+function updateInput(state: TypingState, input: string): TypingState {
   const word = currentWord(state);
   const prefix = correctPrefixLength(input, word);
   const position = state.committed + prefix;
@@ -61,16 +54,11 @@ function updateInput(
     input,
     position,
     hasError: prefix !== input.length,
-    finished:
-      position === state.passage.length &&
-      prefix === input.length,
+    finished: position === state.passage.length && prefix === input.length,
   };
 }
 
-function insertCharacter(
-  state: TypingState,
-  char: string,
-): TypingState {
+function insertCharacter(state: TypingState, char: string): TypingState {
   if (state.finished) return state;
 
   const word = currentWord(state);
@@ -94,24 +82,19 @@ function insertCharacter(
     return state;
   }
 
-  const isError =
-    state.hasError || char !== word[state.input.length];
+  const isError = state.hasError || char !== word[state.input.length];
 
   return updateInput(
     {
       ...state,
       totalKeystrokes: state.totalKeystrokes + 1,
-      errorKeystrokes:
-        state.errorKeystrokes + (isError ? 1 : 0),
+      errorKeystrokes: state.errorKeystrokes + (isError ? 1 : 0),
     },
     state.input + char,
   );
 }
 
-export function typingReducer(
-  state: TypingState,
-  action: TypingAction,
-): TypingState {
+export function typingReducer(state: TypingState, action: TypingAction): TypingState {
   switch (action.type) {
     case 'INSERT': {
       let nextState = state;
