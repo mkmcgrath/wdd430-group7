@@ -2,7 +2,10 @@ import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
-import { EnvError, loadEnv, type Env } from './config/env.js';
+import { EnvError, loadEnv, raceTimingsFromEnv, type Env } from './config/env.js';
+import { createSessionResolver } from './auth/session.js';
+import { createRealtimeServer } from './realtime/server.js';
+import { createPassageSelector } from './realtime/passages.js';
 import { createPingDb, createPrisma } from './db/prisma.js';
 import { createLogger } from './logger.js';
 import { registerGracefulShutdown } from './shutdown.js';
@@ -37,7 +40,17 @@ const app = createApp({
 });
 
 const server = createServer(app);
-registerGracefulShutdown(server, logger, [{ name: 'prisma', close: () => prisma.$disconnect() }]);
+const realtime = createRealtimeServer(server, {
+  logger,
+  resolveSession: createSessionResolver(prisma),
+  selectPassage: createPassageSelector(prisma),
+  timings: raceTimingsFromEnv(env),
+  trustProxy: env.NODE_ENV === 'production',
+});
+registerGracefulShutdown(server, logger, [
+  { name: 'socket.io', close: realtime.close },
+  { name: 'prisma', close: () => prisma.$disconnect() },
+]);
 
 server.listen(env.PORT, () => {
   logger.info({ port: env.PORT, env: env.NODE_ENV }, 'server listening');
