@@ -66,17 +66,43 @@ http://localhost:3000. Express serves `client/dist` with the SPA fallback.
 
 ## Scripts
 
-| Script                                                      | What it does                                                             |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `npm run dev`                                               | Vite client (:5173) and the server (`tsx watch`, :3000) together         |
-| `npm run build`                                             | Builds `shared` → `server` → `client`                                    |
-| `npm run start:prod`                                        | Runs migrations, then `node server/dist/index.js`                        |
-| `npm run lint`                                              | ESLint over the whole repo                                               |
-| `npm run typecheck`                                         | `tsc` for every workspace                                                |
-| `npm run format` / `format:check`                           | Prettier write / check                                                   |
-| `npm run test`                                              | Vitest across all workspaces (`npm run test -- --coverage` for coverage) |
-| `npm run test:e2e`                                          | Playwright (added in T-D-3)                                              |
-| `npm run db:migrate` / `db:deploy` / `db:seed` / `db:reset` | Prisma migrations and seed (see [Database](#database))                   |
+| Script                                                      | What it does                                                              |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `npm run dev`                                               | Vite client (:5173) and the server (`tsx watch`, :3000) together          |
+| `npm run build`                                             | Builds `shared` → `server` → `client`                                     |
+| `npm run start:prod`                                        | Runs migrations, then `node server/dist/index.js`                         |
+| `npm run lint`                                              | ESLint over the whole repo                                                |
+| `npm run typecheck`                                         | `tsc` for every workspace                                                 |
+| `npm run format` / `format:check`                           | Prettier write / check                                                    |
+| `npm run test`                                              | Vitest across all workspaces (`npm run test -- --coverage` for coverage)  |
+| `npm run test:e2e`                                          | Playwright E2E tests against the production build (see [E2E](#e2e-tests)) |
+| `npm run db:migrate` / `db:deploy` / `db:seed` / `db:reset` | Prisma migrations and seed (see [Database](#database))                    |
+
+## E2E tests
+
+Playwright tests live in `e2e/tests/` and run against the **production build** served by Express,
+not the Vite dev server (§17.3).
+
+```sh
+npx playwright install chromium   # once; CI uses --with-deps to add system libraries
+npm run build                     # the tests use server/dist and client/dist
+npm run test:e2e
+```
+
+- `e2e/playwright.config.ts` starts the server itself on port **3100** with `NODE_ENV=test` and
+  the short race timings (`RACE_COUNTDOWN_MS=500`, `DISCONNECT_GRACE_MS=2000`,
+  `RACE_TIME_CAP_MS=20000`). It migrates and seeds first, so your dev server on :3000 can keep
+  running.
+- It uses a separate database, `keyclashr_e2e` on the local Postgres, created on the first run.
+  Set `E2E_DATABASE_URL` to use another one, and `E2E_PORT` to change the port.
+- Locally, an E2E server already listening on :3100 is reused. Rebuild after code changes.
+- Multiplayer tests import `test` from `e2e/fixtures/players.ts`. It gives `playerA`, `playerB`
+  (separate browser contexts, so separate cookies and sockets) and `newPlayer()` for a third.
+- After a run, `npx playwright show-report e2e/playwright-report` opens the HTML report with
+  traces and screenshots of failures. In CI it is uploaded as the `playwright-report` artifact
+  when the `e2e` job fails.
+- `e2e/playwright.config.ts` and the CI workflow belong to the CI/CD owner (§18.0). Agree changes
+  with them first.
 
 ## How `shared` is resolved
 
@@ -125,4 +151,8 @@ Client packages, recorded 2026-12-04 (T-F-5):
 
 react-router 8 declares `engines.node >= 22.22`. Use a current Node 22 (`nvm install 22`).
 
-Playwright versions are added by T-D-3.
+E2E packages, recorded 2026-12-05 (T-D-3):
+
+| Package          | Version | Notes                                     |
+| ---------------- | ------- | ----------------------------------------- |
+| @playwright/test | 1.65.2  | Dev only, `e2e` workspace. Chromium only. |
