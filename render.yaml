@@ -1,0 +1,30 @@
+# Render Blueprint (§18.2, T-D-2). Owned by the CI/CD owner (§18.0): agree changes with them first.
+# One free-tier Node web service. The database is Neon (not managed here).
+services:
+  - type: web
+    name: keyclashr
+    runtime: node
+    plan: free
+    # Same region as the Neon database (AWS us-west-2), to keep query latency low.
+    region: oregon
+    branch: main
+    # Node version comes from .nvmrc.
+    # NODE_ENV=production also applies at build time, and npm ci would then skip devDependencies
+    # (TypeScript, Vite), so --include=dev is needed for the build.
+    buildCommand: npm ci --include=dev && npm run build
+    # Runs `prisma migrate deploy` (DIRECT_URL), then `node server/dist/index.js`. Free tier has no
+    # pre-deploy hook.
+    startCommand: npm run start:prod
+    healthCheckPath: /api/v1/health
+    # Deploy a commit on main only after its GitHub CI checks pass.
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: info
+      # Neon connection strings. Set in the Render dashboard, never committed.
+      - key: DATABASE_URL # pooled ("-pooler" host), used by the app
+        sync: false
+      - key: DIRECT_URL # direct, used by migrations
+        sync: false
