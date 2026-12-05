@@ -60,7 +60,8 @@ export type RoomEvent =
   | { type: 'join'; seat: Seat }
   | { type: 'leave' | 'disconnect' | 'reconnect'; seatId: SeatId }
   // Supply a preselected passage; only the toggle completing readiness uses it.
-  | { type: 'ready'; seatId: SeatId; ready: boolean; passage: PassageDTO }
+  | { type: 'ready'; seatId: SeatId; ready: true; passage: PassageDTO }
+  | { type: 'ready'; seatId: SeatId; ready: false; passage?: PassageDTO }
   | { type: 'rematch'; seatId: SeatId; passage: PassageDTO }
   | { type: 'timer'; timer: RoomTimer }
   // Accepted progress and samples only; raw socket payloads never enter here.
@@ -312,7 +313,9 @@ function reduce(room: Room, event: RoomEvent, now: number): Room {
         lastActivityAt: now,
         seats: room.seats.map((s) => (s === seat ? { ...s, ready: event.ready } : s)),
       };
-      return next.seats.every((s) => s.ready) ? countdown(next, event.passage, now) : next;
+      return event.ready && next.seats.every((s) => s.ready)
+        ? countdown(next, event.passage, now)
+        : next;
     }
     case 'rematch': {
       if (
