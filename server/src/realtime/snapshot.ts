@@ -1,4 +1,4 @@
-import { wpm, type ProgressView, type RoomSnapshot, type SeatId } from '@keyclashr/shared';
+import { accuracy, wpm, type RoomSnapshot, type RoomSnapshotOf } from '@keyclashr/shared';
 import type { Room } from './roomMachine.js';
 
 /** Explicit projection: never expose user IDs, tokens or internal participant data. */
@@ -22,13 +22,22 @@ export function snapshot(room: Room, now: number): RoomSnapshot {
     case 'countdown':
       return { ...base, phase: room.phase, passage: room.passage, startsAt: room.startsAt };
     case 'racing': {
-      const progress: Partial<Record<SeatId, ProgressView>> = {};
-      for (const p of room.participants)
+      const progress: RoomSnapshotOf<'racing'>['progress'] = {};
+      for (const p of room.participants) {
+        const durationMs = (p.endedAt ?? now) - room.startedAt;
+        const finished = p.status === 'FINISHED';
         progress[p.seat.seatId] = {
           position: p.progress.position,
-          wpm: wpm(p.progress.position, (p.endedAt ?? now) - room.startedAt),
-          finished: p.status === 'FINISHED',
+          wpm: wpm(p.progress.position, durationMs),
+          finished,
+          ...(finished && {
+            finishStats: {
+              durationMs,
+              accuracy: accuracy(p.progress.totalKeystrokes, p.progress.errorKeystrokes),
+            },
+          }),
         };
+      }
       return {
         ...base,
         phase: room.phase,

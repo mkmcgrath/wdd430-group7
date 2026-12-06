@@ -1,6 +1,9 @@
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import {
   DEFAULT_RACE_TIMINGS,
+  PLAUSIBILITY_FLAG_THRESHOLD,
+  wpm,
+  type ProgressPayload,
   MAX_ROOMS,
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
@@ -24,6 +27,7 @@ import {
   type RoomTimer,
 } from './roomMachine.js';
 import type { SelectPassage } from './passages.js';
+import { validateProgress } from './progress.js';
 import { snapshot } from './snapshot.js';
 import type { RoomServer, RoomSocket } from './types.js';
 
@@ -34,13 +38,14 @@ type Entry = {
   timers: Map<string, ReturnType<typeof setTimeout>>;
   epoch: number;
   passage: Promise<PassageDTO> | null;
+  plausibilityFailures: Map<SeatId, number>;
 };
 export type RoomManagerOptions = {
   logger: Logger;
   selectPassage: SelectPassage;
   timings?: RaceTimings;
   now?: () => number;
-  /** Completion/persistence is wired by T-A-5. */
+  /** Transactional persistence is supplied by T-B-6. */
   onCompleted?: (room: Extract<Room, { phase: 'results' }>) => Promise<void>;
 };
 const channel = (code: string) => `room:${code}`;
@@ -86,6 +91,7 @@ export class RoomManager {
       timers: new Map(),
       epoch: 0,
       passage: null,
+      plausibilityFailures: new Map(),
     };
     this.rooms.set(code, entry);
     for (const timer of roomTimers(entry.room)) this.schedule(entry, timer);
@@ -207,6 +213,55 @@ export class RoomManager {
     }
   }
 
+  progress(socket: RoomSocket, payload: ProgressPayload): void {
+    const membership = this.membership(socket);
+    if (!membership) return;
+    const { entry, seatId, binding } = membership;
+    const now = this.now();
+    this.refresh(entry, now);
+    if (this.membership(socket)?.binding !== binding || entry.room.phase !== 'racing') return;
+    const participant = entry.room.participants.find((p) => p.seat.seatId === seatId);
+    if (!participant || participant.status !== null) return;
+    const elapsed = now - entry.room.startedAt;
+    const rejection = validateProgress(
+      payload,
+      participant.progress,
+      entry.room.passage.charCount,
+      elapsed,
+    );
+    if (rejection === 'implausible') {
+      const failures = (entry.plausibilityFailures.get(seatId) ?? 0) + 1;
+      entry.plausibilityFailures.set(seatId, failures);
+      this.options.logger.warn(
+        {
+          code: entry.room.code,
+          seatId,
+          failures,
+          flagged: failures >= PLAUSIBILITY_FLAG_THRESHOLD,
+        },
+        'implausible race progress',
+      );
+      return;
+    }
+    if (rejection) {
+      socket.emit('server:error', { code: 'INVALID_PAYLOAD', message: 'Invalid progress update' });
+      return;
+    }
+    const finished = payload.position === entry.room.passage.charCount;
+    // Relay the accepted terminal update before the results snapshot.
+    this.io.to(channel(entry.room.code)).emit('race:progress', {
+      seatId,
+      position: payload.position,
+      wpm: wpm(payload.position, elapsed),
+      finished,
+    });
+    this.apply(
+      entry,
+      { type: 'progress', seatId, progress: payload, wpmSamples: participant.wpmSamples },
+      now,
+    );
+  }
+
   close(): void {
     this.stopped = true;
     for (const entry of this.rooms.values()) this.remove(entry);
@@ -293,6 +348,7 @@ export class RoomManager {
 
   private apply(entry: Entry, event: RoomEvent, now: number): void {
     const result = transition(entry.room, event, now);
+    if (entry.room.round !== result.room.round) entry.plausibilityFailures.clear();
     entry.room = result.room;
     for (const [seatId, binding] of entry.bindings) {
       if (!entry.room.seats.some((seat) => seat.seatId === seatId)) {

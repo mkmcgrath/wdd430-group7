@@ -24,10 +24,10 @@ come from `shared`.
   a different passage ID; otherwise it is ignored. Passage lookup and randomness
   belong to the manager.
 - Validate progress bounds, monotonic keystroke counters and plausibility before
-  dispatching `progress` (T-A-5). Supply accepted WPM samples with that event.
-  The machine stores accepted progress, timestamps finishes, appends terminal
-  samples and calculates final scores with the shared formulas. The manager
-  handles periodic sampling and relays accepted progress through `race:progress`.
+  dispatching `progress` (T-A-5). Pass the participant's existing WPM samples
+  with the event. The machine schedules periodic samples through timer effects,
+  timestamps finishes and calculates final scores with the shared formulas.
+  The manager relays accepted progress through `race:progress`.
 - Store the returned room, then execute the effects in order. `broadcast` means
   serialize the current state to the shared `RoomSnapshot` contract; internal
   state includes user IDs and must not be sent directly to clients. Normal
@@ -40,7 +40,7 @@ come from `shared`.
 - `persist` carries the completed race snapshot, including participant identities
   retained after seats are freed. It is emitted once when entering results if at
   least one participant is registered. Guest-only and abandoned races produce no
-  persistence effect. Persistence and publishing a saved race ID are T-A-5 work;
+  persistence effect. Persistence and publishing a saved race ID are T-B-6 work;
   the machine initially returns `raceId: null`.
 - `close` removes the room from the manager. Closed rooms accept no more events.
 
