@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { EnvError, loadEnv, raceTimingsFromEnv, type Env } from './config/env.js';
+import { createAuthService } from './auth/authService.js';
 import { createSessionResolver } from './auth/session.js';
 import { createRealtimeServer } from './realtime/server.js';
 import { createPassageSelector } from './realtime/passages.js';
@@ -32,17 +33,22 @@ if (!hasClientBuild && env.NODE_ENV === 'production') {
   logger.warn({ clientDistDir }, 'client build not found; only the API will be served');
 }
 
+const resolveSession = createSessionResolver(prisma);
+
 const app = createApp({
   logger,
   pingDb: createPingDb(prisma),
   trustProxy: env.NODE_ENV === 'production',
+  authService: createAuthService(prisma),
+  resolveSession,
+  secureCookies: env.NODE_ENV === 'production',
   ...(hasClientBuild ? { clientDistDir } : {}),
 });
 
 const server = createServer(app);
 const realtime = createRealtimeServer(server, {
   logger,
-  resolveSession: createSessionResolver(prisma),
+  resolveSession,
   selectPassage: createPassageSelector(prisma),
   timings: raceTimingsFromEnv(env),
   trustProxy: env.NODE_ENV === 'production',
