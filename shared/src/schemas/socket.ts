@@ -49,6 +49,10 @@ export const raceResultsSchema = z.object({
   participants: z.array(participantResultSchema),
 });
 
+const racingProgressSchema = progressViewSchema.extend({
+  finishStats: participantResultSchema.pick({ accuracy: true, durationMs: true }).optional(),
+});
+
 const roomBaseSchema = z.object({
   code: z.string(),
   seats: z.array(seatViewSchema),
@@ -68,7 +72,7 @@ export const roomSnapshotSchema = z.discriminatedUnion('phase', [
     passage: passageDtoSchema,
     startedAt: epochMsSchema,
     endsAt: epochMsSchema,
-    progress: z.partialRecord(seatIdSchema, progressViewSchema),
+    progress: z.partialRecord(seatIdSchema, racingProgressSchema),
   }),
   roomBaseSchema.extend({
     phase: z.literal('results'),

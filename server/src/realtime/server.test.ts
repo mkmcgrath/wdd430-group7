@@ -503,6 +503,111 @@ describe('T-A-4 Socket.IO server', () => {
       vi.useRealTimers();
     }
   });
+  it('validates and relays progress, samples on timers, and completes both players', async () => {
+    let time = 0;
+    const completed = vi.fn<NonNullable<RealtimeOptions['onCompleted']>>().mockResolvedValue();
+    const server = await setup({
+      now: () => time,
+      onCompleted: completed,
+      resolveSession: (cookie) =>
+        Promise.resolve(cookie ? { userId: 'registered', username: 'Alice' } : null),
+      timings: { ...DEFAULT_RACE_TIMINGS, countdownMs: 100, raceTimeCapMs: 10000 },
+    });
+    const a = await server.connect({ Cookie: 'registered' });
+    const b = await server.connect();
+    const owner = server.io.sockets.sockets.get(a.id ?? '');
+    const opponent = server.io.sockets.sockets.get(b.id ?? '');
+    if (!owner || !opponent) throw new Error('Missing sockets');
+    const states: RoomSnapshot[] = [];
+    const updates: unknown[] = [];
+    owner.onAnyOutgoing((event: string, payload: unknown) => {
+      if (event === 'room:state') states.push(roomSnapshotSchema.parse(payload));
+      if (event === 'race:progress') updates.push(payload);
+    });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const created = data(server.manager.create(owner, 'Alice'));
+      server.manager.join(opponent, { code: created.room.code }, 'Bobby');
+      await server.manager.ready(owner, true);
+      await server.manager.ready(opponent, true);
+      time = 100;
+      vi.advanceTimersByTime(100);
+      server.manager.progress(owner, { position: 100, totalKeystrokes: 100, errorKeystrokes: 0 });
+      expect(updates).toHaveLength(0); // Implausible at race start.
+      time = 1100;
+      vi.advanceTimersByTime(1000);
+      server.manager.progress(owner, { position: 20, totalKeystrokes: 25, errorKeystrokes: 5 });
+      expect(updates.at(-1)).toEqual({ seatId: 'A', position: 20, wpm: 240, finished: false });
+      const count = updates.length;
+      server.manager.progress(owner, { position: 10, totalKeystrokes: 24, errorKeystrokes: 5 });
+      expect(updates).toHaveLength(count);
+      time = 2100;
+      vi.advanceTimersByTime(1000);
+      time = 5100;
+      vi.advanceTimersByTime(3000);
+      const beforeFinish = updates.length;
+      server.manager.progress(owner, { position: 100, totalKeystrokes: 100, errorKeystrokes: 5 });
+      expect(updates).toHaveLength(beforeFinish);
+      server.manager.progress(owner, { position: 100, totalKeystrokes: 110, errorKeystrokes: 5 });
+      const firstFinish = states.at(-1);
+      if (firstFinish?.phase !== 'racing')
+        throw new Error('Expected the opponent to still be racing');
+      expect(firstFinish.progress.A).toMatchObject({
+        finished: true,
+        wpm: 240,
+        finishStats: { durationMs: 5000, accuracy: 105 / 110 },
+      });
+      expect(firstFinish.progress.B?.finishStats).toBeUndefined();
+      expect(completed).not.toHaveBeenCalled();
+      server.manager.progress(owner, { position: 0, totalKeystrokes: 110, errorKeystrokes: 5 });
+      expect(updates.at(-1)).toMatchObject({ position: 100, finished: true });
+      server.manager.progress(opponent, {
+        position: 100,
+        totalKeystrokes: 100,
+        errorKeystrokes: 0,
+      });
+      const results = states.at(-1);
+      if (results?.phase !== 'results') throw new Error('Expected results');
+      expect(results.results.participants.map((p) => p.result)).toEqual(['DRAW', 'DRAW']);
+      expect(results.results.participants[0]).toMatchObject({
+        durationMs: 5000,
+        accuracy: 105 / 110,
+        wpm: 240,
+      });
+      expect(results.results.participants[0]?.wpmSamples).toContainEqual({ t: 2, wpm: 120 });
+      expect(results.results.participants[0]?.wpmSamples.at(-1)).toEqual({ t: 5, wpm: 240 });
+      expect(completed).toHaveBeenCalledTimes(1);
+      time = 20100;
+      vi.advanceTimersByTime(15000);
+      expect(completed).toHaveBeenCalledTimes(1);
+    } finally {
+      server.manager.close();
+      vi.useRealTimers();
+    }
+  });
+  it('parses progress on the wire and relays authoritative values to the opponent', async () => {
+    let time = 0;
+    const server = await setup({ now: () => time });
+    const a = await server.connect();
+    const b = await server.connect();
+    const created = await create(a);
+    await join(b, created.room.code);
+    const countdown = state(a, (room) => room.phase === 'countdown');
+    a.emit('player:ready', { ready: true });
+    b.emit('player:ready', { ready: true });
+    await countdown;
+    const invalid = error(a);
+    a.io.engine.write('2["race:progress",{"position":1,"totalKeystrokes":0,"errorKeystrokes":1}]');
+    expect(await invalid).toMatchObject({ code: 'INVALID_PAYLOAD' });
+    time = 5100;
+    const relayed = new Promise<unknown>((resolve) => {
+      b.once('race:progress', resolve);
+    });
+    a.io.engine.write(
+      '2["race:progress",{"position":50,"totalKeystrokes":55,"errorKeystrokes":5,"wpm":9999,"seatId":"B"}]',
+    );
+    expect(await relayed).toEqual({ seatId: 'A', position: 50, wpm: 120, finished: false });
+  });
   it('rejects cross-origin browser handshakes', async () => {
     const server = await setup();
     await expect(server.connect({ Origin: 'https://elsewhere.example' })).rejects.toThrow();

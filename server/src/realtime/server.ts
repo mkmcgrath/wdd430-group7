@@ -8,6 +8,7 @@ import {
   roomCreatePayloadSchema,
   roomJoinPayloadSchema,
   playerReadyPayloadSchema,
+  progressPayloadSchema,
   err,
   type Ack,
   type JoinedRoom,
@@ -162,6 +163,17 @@ export function createRealtimeServer(
         options.logger.error('room ready handler failed');
         socket.emit('server:error', { code: 'INTERNAL', message: 'Unable to update readiness' });
       });
+    });
+    socket.on('race:progress', (payload: unknown) => {
+      const parsed = progressPayloadSchema.safeParse(payload);
+      if (!parsed.success) {
+        socket.emit('server:error', {
+          code: 'INVALID_PAYLOAD',
+          message: 'Invalid progress payload',
+        });
+        return;
+      }
+      manager.progress(socket, parsed.data);
     });
     socket.on('disconnect', () => {
       manager.disconnect(socket);

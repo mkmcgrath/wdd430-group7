@@ -221,7 +221,11 @@ describe('disconnect grace (§6.6)', () => {
     expect(
       transition(reconnected, { type: 'timer', timer: timer(disconnected, 'grace', 'A') }, 16600)
         .room,
-    ).toBe(reconnected);
+    ).toMatchObject({
+      phase: 'racing',
+      seats: reconnected.seats,
+      participants: [{ status: null, progress: { position: 20 } }, { status: null }],
+    });
   });
   it('does not permit reclaim at the exact grace deadline', () => {
     const room = transition(fixture('racing'), { type: 'disconnect', seatId: 'A' }, 1500).room;
@@ -571,10 +575,12 @@ describe('phase/event matrix and purity', () => {
       progress: { position: 10, totalKeystrokes: 10, errorKeystrokes: 0 },
       wpmSamples: [],
     },
-    ...(['countdown', 'timeCap', 'idle', 'empty', 'grace'] as const).map((kind): RoomEvent => ({
-      type: 'timer',
-      timer: { kind, at: 1500, round: 99 },
-    })),
+    ...(['countdown', 'timeCap', 'sample', 'idle', 'empty', 'grace'] as const).map(
+      (kind): RoomEvent => ({
+        type: 'timer',
+        timer: { kind, at: 1500, round: 99 },
+      }),
+    ),
   ];
   const allowed: Record<Room['phase'], readonly RoomEvent['type'][]> = {
     waiting: ['join', 'leave', 'disconnect'],
@@ -647,7 +653,11 @@ describe('deadline ordering and repeated actions', () => {
     const second = transition(connected, { type: 'disconnect', seatId: 'A' }, 1700).room;
     expect(
       transition(second, { type: 'timer', timer: timer(first, 'grace', 'A') }, 16500).room,
-    ).toBe(second);
+    ).toMatchObject({
+      phase: 'racing',
+      seats: second.seats,
+      participants: [{ status: null }, { status: null }],
+    });
     expect(fire(second, 'grace', 'A').room).toMatchObject({
       participants: [{ status: 'FORFEIT', endedAt: 16700 }, {}],
     });

@@ -67,14 +67,36 @@ applying readiness. Un-ready commands execute immediately without database I/O.
 
 ## Follow-on tasks
 
-This task wires create/join/leave/ready, countdown start, timer execution and seat
-reclaim. Login/registration HTTP endpoints remain T-B-1. Progress validation,
-relay, periodic samples and completed-race persistence remain T-A-5; rematch
-handling remains T-A-6. The existing pure machine already handles terminal race
-states when timers fire, with `raceId: null` until persistence is connected.
-`RoomManagerOptions.onCompleted` provides the completion hook for T-A-5; the
-current production wiring logs that persistence is unconfigured rather than
-claiming a race was saved.
+T-A-4 wires room creation, joining, readiness and socket ownership. T-A-5 adds
+`race:progress`: payload parsing, position bounds, non-decreasing keystroke
+counters and the shared WPM plausibility limit with latency tolerance. Position
+cannot exceed the number of correct keystrokes. Accepted
+backspacing remains valid. Implausible updates are ignored and logged; five or
+more failures flag the participant in logs without changing gameplay. Counts
+survive reconnects and reset for a new round.
+
+Accepted updates are broadcast with the owning seat ID and server-computed WPM.
+The machine records a sample every `SAMPLE_INTERVAL_MS`, including during a
+disconnect grace period. Finished/forfeited participants stop accumulating samples.
+Due sample deadlines run before new progress, so delayed callbacks use the last
+accepted position rather than future input. Terminal samples replace a periodic
+sample at the same timestamp. Storage reserves space for the terminal sample
+under `MAX_WPM_SAMPLES`. Sampling does not broadcast full snapshots or extend idle
+lifetimes. Finishes and time caps produce the existing placement/results rules.
+
+To support FR-RACE-6, a finished seat in a racing `room:state` snapshot has
+`progress[seatId].finishStats` with `accuracy` and `durationMs` alongside its
+final `wpm`. The same fields are available on seat reclaim while the opponent is
+still racing. The client can show these stats immediately and use the final
+`results` snapshot for placement. This is an additive shared contract change
+for review against §14.1.
+
+Login/registration remains T-B-1, transactional duel persistence remains T-B-6,
+and rematch handling remains T-A-6. `RoomManagerOptions.onCompleted` receives the
+completed race once for a registered duel, including retained identities, raw
+counters, samples and placement. Guest-only and abandoned races are not passed to
+this hook. Results are immediately available with `raceId: null`; persistence
+failures are logged without blocking them.
 
 ## Verification
 

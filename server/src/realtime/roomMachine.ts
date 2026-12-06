@@ -2,6 +2,8 @@ import {
   accuracy,
   DEFAULT_RACE_TIMINGS,
   EMPTY_ROOM_TTL_MS,
+  SAMPLE_INTERVAL_MS,
+  MAX_WPM_SAMPLES,
   wpm,
   type ParticipantResult,
   type ParticipantStatus,
@@ -51,7 +53,7 @@ export type Room = Base &
       } & Race)
   );
 export type RoomTimer = Readonly<{
-  kind: 'countdown' | 'timeCap' | 'idle' | 'empty' | 'grace';
+  kind: 'countdown' | 'timeCap' | 'sample' | 'idle' | 'empty' | 'grace';
   at: number;
   round: number;
   seatId?: SeatId;
@@ -103,8 +105,19 @@ export function roomTimers(room: Room): readonly RoomTimer[] {
     timers.push({ kind, at, round: room.round, ...(seatId ? { seatId } : {}) });
   };
   if (room.phase === 'countdown') add('countdown', room.startsAt);
-  else if (room.phase === 'racing') add('timeCap', room.endsAt);
-  else {
+  else if (room.phase === 'racing') {
+    add('timeCap', room.endsAt);
+    const active = room.participants.filter(
+      (p) => p.status === null && p.wpmSamples.length < MAX_WPM_SAMPLES - 1,
+    );
+    if (active.length > 0) {
+      const latest = Math.max(...active.map((p) => p.wpmSamples.at(-1)?.t ?? 0));
+      const at =
+        room.startedAt +
+        (Math.floor((latest * 1000) / SAMPLE_INTERVAL_MS) + 1) * SAMPLE_INTERVAL_MS;
+      if (at < room.endsAt) add('sample', at);
+    }
+  } else {
     add('idle', room.lastActivityAt + room.timings.roomIdleTimeoutMs);
     if (room.emptySince !== null) add('empty', room.emptySince + EMPTY_ROOM_TTL_MS);
   }
@@ -163,7 +176,7 @@ function endParticipant(
     status,
     endedAt: at,
     wpmSamples: [
-      ...participant.wpmSamples,
+      ...participant.wpmSamples.filter((sample) => sample.t !== elapsed / 1000),
       { t: elapsed / 1000, wpm: wpm(participant.progress.position, elapsed) },
     ],
   };
@@ -249,6 +262,24 @@ function reduce(room: Room, event: RoomEvent, now: number): Room {
           startedAt: room.startsAt,
           endsAt: room.startsAt + room.timings.raceTimeCapMs,
           participants: [participant(a), participant(b)],
+        };
+      }
+      case 'sample': {
+        if (room.phase !== 'racing') return room;
+        const elapsed = event.timer.at - room.startedAt;
+        const sample = (p: Participant): Participant =>
+          p.status !== null || p.wpmSamples.length >= MAX_WPM_SAMPLES - 1
+            ? p
+            : {
+                ...p,
+                wpmSamples: [
+                  ...p.wpmSamples,
+                  { t: elapsed / 1000, wpm: wpm(p.progress.position, elapsed) },
+                ],
+              };
+        return {
+          ...room,
+          participants: [sample(room.participants[0]), sample(room.participants[1])],
         };
       }
       case 'timeCap': {
@@ -401,7 +432,7 @@ function applyTransition(room: Room, event: RoomEvent, now: number): Transition 
     )
       effects.push({ type: 'persist', room: next });
     if (
-      event.type !== 'progress' ||
+      (event.type !== 'progress' && !(event.type === 'timer' && event.timer.kind === 'sample')) ||
       next.phase !== room.phase ||
       (next.phase === 'racing' &&
         next.participants.some(
