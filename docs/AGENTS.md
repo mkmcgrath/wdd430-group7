@@ -4,8 +4,8 @@ This repo is **KeyClashr**, a real-time 1v1 typing race app (React + TypeScript 
 
 ## Before doing anything
 
-1. **Read `requirements.md`** in the repo root. It is the source of truth for scope, architecture, API/socket contracts, data model, conventions and the task backlog.
-2. Follow the **Agent rules in §0.1** of `requirements.md`. In short:
+1. **Read `docs/requirements.md`** (next to this file). It is the source of truth for scope, architecture, API/socket contracts, data model, conventions and the task backlog.
+2. Follow the **Agent rules in §0.1** of `docs/requirements.md`. In short:
    - Build only what the spec describes. Ask the human when something is ambiguous. Never build items from §2.2 (out of scope).
    - Use the contracts in §12–§14 exactly. Shared types live in `shared/`. Import them and never redefine them.
    - Strict TypeScript: no `any`, no `@ts-ignore`, no non-null `!`. Validate all external input with Zod.
