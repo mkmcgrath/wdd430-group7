@@ -3,9 +3,11 @@ import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import type { AuthService } from './auth/authService.js';
 import type { ResolveSession } from './auth/session.js';
+import type { PassageService } from './passages/passageService.js';
 import type { Logger } from './logger.js';
 import { createAuthRouter } from './http/auth.js';
 import { createHealthRouter, type PingDb } from './http/health.js';
+import { createPassagesRouter } from './http/passages.js';
 import { apiNotFound, createErrorHandler } from './http/middleware/errorHandler.js';
 import { createApiRateLimiter } from './http/middleware/rateLimit.js';
 import { createRequireAuth } from './http/middleware/requireAuth.js';
@@ -19,6 +21,8 @@ export type AppOptions = {
   trustProxy: boolean;
   /** Register/login/logout and user lookups (T-B-1). */
   authService: AuthService;
+  /** Random passage selection for `GET /passages/random` (T-B-3). */
+  passageService: PassageService;
   /** Cookie header → logged-in user. The same resolver the Socket.IO server uses. */
   resolveSession: ResolveSession;
   /** `Secure` on the session cookie (§13.1). True in production. */
@@ -33,6 +37,7 @@ export function createApp({
   pingDb,
   trustProxy,
   authService,
+  passageService,
   resolveSession,
   secureCookies,
   clientDistDir,
@@ -66,6 +71,7 @@ export function createApp({
   // Pass `requireAuth` to any router with a **Required** route in §13.2.
   const requireAuth = createRequireAuth(resolveSession);
   api.use(createAuthRouter({ auth: authService, requireAuth, secureCookies }));
+  api.use(createPassagesRouter({ passages: passageService }));
   api.use(apiNotFound);
   app.use('/api/v1', api);
   app.use('/api', apiNotFound);

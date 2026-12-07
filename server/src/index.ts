@@ -5,6 +5,7 @@ import { createApp } from './app.js';
 import { EnvError, loadEnv, raceTimingsFromEnv, type Env } from './config/env.js';
 import { createAuthService } from './auth/authService.js';
 import { createSessionResolver } from './auth/session.js';
+import { createPassageService } from './passages/passageService.js';
 import { createRealtimeServer } from './realtime/server.js';
 import { createPassageSelector } from './realtime/passages.js';
 import { createPingDb, createPrisma } from './db/prisma.js';
@@ -40,6 +41,7 @@ const app = createApp({
   pingDb: createPingDb(prisma),
   trustProxy: env.NODE_ENV === 'production',
   authService: createAuthService(prisma),
+  passageService: createPassageService(prisma),
   resolveSession,
   secureCookies: env.NODE_ENV === 'production',
   ...(hasClientBuild ? { clientDistDir } : {}),
