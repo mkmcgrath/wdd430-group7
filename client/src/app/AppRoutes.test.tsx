@@ -1,13 +1,37 @@
+
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
+
+import type { PublicUser } from '@keyclashr/shared';
 import { AppRoutes } from './AppRoutes';
 import { createQueryClient } from './queryClient';
+import { queryKeys } from '../lib/queryKeys';
 
-function renderAt(path: string) {
+const testUser: PublicUser = {
+  id: '0b6c1b0e-4a9b-4d47-9a43-6f2b3c1d2e4f',
+  username: 'bryson',
+  createdAt: '2026-12-01T10:00:00.000Z',
+};
+
+function renderAt(path: string, authenticated = false) {
+  const queryClient = createQueryClient();
+
+  // Keep the session check fresh so tests don't make real network requests.
+  queryClient.setQueryDefaults(queryKeys.me, {
+    staleTime: 30_000,
+    retry: false,
+  });
+
+  // Simulate either a guest or an authenticated visitor.
+  queryClient.setQueryData(
+    queryKeys.me,
+    authenticated ? testUser : null,
+  );
+
   return render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
         <AppRoutes />
       </MemoryRouter>
@@ -53,7 +77,8 @@ describe('AppRoutes', () => {
     ['/register', 'Create an account', 'Sign up · KeyClashr'],
     ['/no/such/page', 'Page not found', 'Page not found · KeyClashr'],
   ])('lazy-loads %s', async (path, heading, title) => {
-    renderAt(path);
+    // Stats is protected, so this test must simulate a logged-in visitor.
+    renderAt(path, path === '/stats');
 
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy();
     expect(document.title).toBe(title);
