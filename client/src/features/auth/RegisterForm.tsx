@@ -1,13 +1,8 @@
-
 import { useState, type SubmitEvent } from 'react';
 import { z } from 'zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import {
-  registerInputSchema,
-  publicUserSchema,
-  type PublicUser,
-} from '@keyclashr/shared';
+import { registerInputSchema, publicUserSchema, type PublicUser } from '@keyclashr/shared';
 
 import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/TextField';
@@ -35,11 +30,7 @@ export function RegisterForm({ onSuccess }: RegisterFormProps) {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   const registerMutation = useMutation({
-    mutationFn: (values: {
-      username: string;
-      email: string;
-      password: string;
-    }) =>
+    mutationFn: (values: { username: string; email: string; password: string }) =>
       apiClient('/auth/register', {
         method: 'POST',
         body: values,
@@ -110,8 +101,7 @@ export function RegisterForm({ onSuccess }: RegisterFormProps) {
       registerMutation.error.details?.field === 'email');
 
   const errorMessage = registerMutation.error
-    ? isApiClientError(registerMutation.error) &&
-      registerMutation.error.status === 429
+    ? isApiClientError(registerMutation.error) && registerMutation.error.status === 429
       ? 'Too many attempts, try again in a minute'
       : isKnownFieldConflict
         ? null

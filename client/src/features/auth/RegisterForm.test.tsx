@@ -1,4 +1,3 @@
-
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -165,9 +164,7 @@ describe('RegisterForm', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
 
-    expect(
-      await screen.findByText('An account with that email already exists'),
-    ).toBeTruthy();
+    expect(await screen.findByText('An account with that email already exists')).toBeTruthy();
   });
 
   it('shows the rate limit message', async () => {

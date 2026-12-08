@@ -1,4 +1,3 @@
-
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
@@ -158,8 +157,6 @@ describe('Header', () => {
 
     const alert = await screen.findByRole('alert');
 
-    expect(alert.textContent).toBe(
-      'Something went wrong on the server. Please try again.',
-    );
+    expect(alert.textContent).toBe('Something went wrong on the server. Please try again.');
   });
 });

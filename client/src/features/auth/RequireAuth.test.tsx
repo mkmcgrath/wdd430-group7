@@ -1,4 +1,3 @@
-
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
@@ -29,7 +28,8 @@ function LocationDisplay() {
 
   return (
     <div data-testid="location">
-      {location.pathname}{location.search}
+      {location.pathname}
+      {location.search}
     </div>
   );
 }
@@ -63,10 +63,7 @@ function renderProtectedRoute(initialUser?: typeof user) {
           />
 
           <Route element={<RequireAuth />}>
-            <Route
-              path="/stats"
-              element={<h1>Protected stats content</h1>}
-            />
+            <Route path="/stats" element={<h1>Protected stats content</h1>} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -95,13 +92,13 @@ describe('RequireAuth', () => {
 
     renderProtectedRoute();
 
-    expect(await screen.findByRole('heading', {
-      name: 'Login page',
-    })).toBeTruthy();
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Login page',
+      }),
+    ).toBeTruthy();
 
-    expect(screen.getByTestId('location').textContent).toBe(
-      '/login?next=%2Fstats',
-    );
+    expect(screen.getByTestId('location').textContent).toBe('/login?next=%2Fstats');
 
     expect(screen.queryByText('Protected stats content')).toBeNull();
   });
@@ -109,9 +106,11 @@ describe('RequireAuth', () => {
   it('allows authenticated users to access protected content', async () => {
     renderProtectedRoute(user);
 
-    expect(await screen.findByRole('heading', {
-      name: 'Protected stats content',
-    })).toBeTruthy();
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Protected stats content',
+      }),
+    ).toBeTruthy();
 
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -126,25 +125,27 @@ describe('RequireAuth', () => {
   });
 
   it('allows guests to retry when session verification fails', async () => {
-    fetchMock
-      .mockRejectedValueOnce(new Error('Network unavailable'))
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify(user), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      );
+    fetchMock.mockRejectedValueOnce(new Error('Network unavailable')).mockResolvedValueOnce(
+      new Response(JSON.stringify(user), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
 
     renderProtectedRoute();
 
     expect(await screen.findByRole('alert')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', {
-      name: 'Try again',
-    }));
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Try again',
+      }),
+    );
 
-    expect(await screen.findByRole('heading', {
-      name: 'Protected stats content',
-    })).toBeTruthy();
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Protected stats content',
+      }),
+    ).toBeTruthy();
   });
 });

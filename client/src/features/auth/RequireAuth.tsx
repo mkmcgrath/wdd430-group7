@@ -1,4 +1,3 @@
-
 import { Navigate, Outlet, useLocation } from 'react-router';
 
 import { ErrorState } from '../../components/ui/ErrorState';
@@ -21,11 +20,7 @@ export function RequireAuth() {
     return (
       <ErrorState
         title="Unable to verify your session"
-        message={
-          error instanceof Error
-            ? error.message
-            : 'Something went wrong. Please try again.'
-        }
+        message={error instanceof Error ? error.message : 'Something went wrong. Please try again.'}
         onRetry={() => void refetch()}
         retryLabel="Try again"
       />
@@ -35,12 +30,7 @@ export function RequireAuth() {
   if (!user) {
     const next = `${location.pathname}${location.search}${location.hash}`;
 
-    return (
-      <Navigate
-        to={`/login?next=${encodeURIComponent(next)}`}
-        replace
-      />
-    );
+    return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
   }
 
   return <Outlet />;

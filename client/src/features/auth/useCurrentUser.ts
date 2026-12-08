@@ -1,4 +1,3 @@
-
 import { useQuery } from '@tanstack/react-query';
 import { publicUserSchema, type PublicUser } from '@keyclashr/shared';
 import { apiClient, isApiClientError } from '../../lib/apiClient';

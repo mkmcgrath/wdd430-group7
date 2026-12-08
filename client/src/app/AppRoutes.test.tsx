@@ -1,4 +1,3 @@
-
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -25,10 +24,7 @@ function renderAt(path: string, authenticated = false) {
   });
 
   // Simulate either a guest or an authenticated visitor.
-  queryClient.setQueryData(
-    queryKeys.me,
-    authenticated ? testUser : null,
-  );
+  queryClient.setQueryData(queryKeys.me, authenticated ? testUser : null);
 
   return render(
     <QueryClientProvider client={queryClient}>

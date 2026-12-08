@@ -1,4 +1,3 @@
-
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
 
 import { PageHeading } from '../app/PageHeading';
@@ -9,12 +8,7 @@ import { useCurrentUser } from '../features/auth/useCurrentUser';
 import { usePageTitle } from '../lib/usePageTitle';
 
 function getSafeNextPath(next: string | null): string {
-  if (
-    !next ||
-    !next.startsWith('/') ||
-    next.startsWith('//') ||
-    next.includes('\\')
-  ) {
+  if (!next || !next.startsWith('/') || next.startsWith('//') || next.includes('\\')) {
     return '/';
   }
 
@@ -27,13 +21,7 @@ export default function RegisterPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
-  const {
-    data: user,
-    isPending,
-    isError,
-    error,
-    refetch,
-  } = useCurrentUser();
+  const { data: user, isPending, isError, error, refetch } = useCurrentUser();
 
   const next = getSafeNextPath(searchParams.get('next'));
 
@@ -49,11 +37,7 @@ export default function RegisterPage() {
     return (
       <ErrorState
         title="Unable to verify your session"
-        message={
-          error instanceof Error
-            ? error.message
-            : 'Something went wrong. Please try again.'
-        }
+        message={error instanceof Error ? error.message : 'Something went wrong. Please try again.'}
         onRetry={() => void refetch()}
         retryLabel="Try again"
       />

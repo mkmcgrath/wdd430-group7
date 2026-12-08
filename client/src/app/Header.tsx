@@ -1,4 +1,3 @@
-
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { Link, NavLink, useNavigate } from 'react-router';
@@ -73,9 +72,7 @@ export function Header() {
           <ul className="flex items-center gap-3">
             {user ? (
               <>
-                <li className="text-sm font-medium text-slate-700">
-                  {user.username}
-                </li>
+                <li className="text-sm font-medium text-slate-700">{user.username}</li>
                 <li>
                   <Button
                     size="sm"

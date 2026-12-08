@@ -1,4 +1,3 @@
-
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -34,10 +33,9 @@ function renderLoginForm(onSuccess?: (user: PublicUser) => void) {
 }
 
 function enterCredentials() {
-  fireEvent.change(
-    screen.getByRole('textbox', { name: 'Username or email' }),
-    { target: { value: 'bryson' } },
-  );
+  fireEvent.change(screen.getByRole('textbox', { name: 'Username or email' }), {
+    target: { value: 'bryson' },
+  });
 
   fireEvent.change(screen.getByLabelText('Password'), {
     target: { value: 'password123' },

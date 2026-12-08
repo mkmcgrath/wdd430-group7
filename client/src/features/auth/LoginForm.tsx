@@ -1,12 +1,7 @@
-
 import { useState, type SubmitEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import {
-  loginInputSchema,
-  publicUserSchema,
-  type PublicUser,
-} from '@keyclashr/shared';
+import { loginInputSchema, publicUserSchema, type PublicUser } from '@keyclashr/shared';
 import { z } from 'zod';
 import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/TextField';
@@ -71,8 +66,7 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
   }
 
   const errorMessage = loginMutation.error
-    ? isApiClientError(loginMutation.error) &&
-      loginMutation.error.status === 429
+    ? isApiClientError(loginMutation.error) && loginMutation.error.status === 429
       ? 'Too many attempts, try again in a minute'
       : loginMutation.error.message
     : null;
