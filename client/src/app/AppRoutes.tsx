@@ -1,9 +1,11 @@
 import { lazy } from 'react';
 import { Route, Routes } from 'react-router';
+
 import HomePage from '../pages/HomePage';
+import { RequireAuth } from '../features/auth/RequireAuth';
 import { Layout } from './Layout';
 
-// §15.1: every route except Home is code-split into its own chunk (NFR-PERF-3).
+// Lazy-loaded pages
 const PracticePage = lazy(() => import('../pages/PracticePage'));
 const RoomPage = lazy(() => import('../pages/RoomPage'));
 const SavedRacePage = lazy(() => import('../pages/SavedRacePage'));
@@ -20,11 +22,16 @@ export function AppRoutes() {
         <Route path="practice" element={<PracticePage />} />
         <Route path="r/:code" element={<RoomPage />} />
         <Route path="races/:id" element={<SavedRacePage />} />
-        {/* T-B-2 wraps this in <RequireAuth> (FR-AUTH-6). */}
-        <Route path="stats" element={<StatsPage />} />
-        {/* T-B-2 makes these two guest-only (logged in → "/"). */}
+
+        {/* Protected route */}
+        <Route element={<RequireAuth />}>
+          <Route path="stats" element={<StatsPage />} />
+        </Route>
+
+        {/* Authentication pages */}
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
+
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

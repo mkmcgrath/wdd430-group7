@@ -1,15 +1,64 @@
+import { Navigate, useNavigate, useSearchParams } from 'react-router';
+
 import { PageHeading } from '../app/PageHeading';
-import { EmptyState } from '../components/ui/EmptyState';
+import { ErrorState } from '../components/ui/ErrorState';
+import { Spinner } from '../components/ui/Spinner';
+import { LoginForm } from '../features/auth/LoginForm';
+import { useCurrentUser } from '../features/auth/useCurrentUser';
 import { usePageTitle } from '../lib/usePageTitle';
 
-/** Placeholder route. T-B-2 builds the real page (FR-AUTH-3). */
+function getSafeNextPath(next: string | null): string {
+  if (!next || !next.startsWith('/') || next.startsWith('//') || next.includes('\\')) {
+    return '/';
+  }
+
+  return next;
+}
+
 export default function LoginPage() {
   usePageTitle('Log in');
+
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const { data: user, isPending, isError, error, refetch } = useCurrentUser();
+
+  const next = getSafeNextPath(searchParams.get('next'));
+
+  if (isPending) {
+    return (
+      <div className="flex min-h-64 items-center justify-center">
+        <Spinner label="Checking your session" />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <ErrorState
+        title="Unable to verify your session"
+        message={error instanceof Error ? error.message : 'Something went wrong. Please try again.'}
+        onRetry={() => void refetch()}
+        retryLabel="Try again"
+      />
+    );
+  }
+
+  if (user) {
+    return <Navigate to="/" replace />;
+  }
 
   return (
     <section className="flex flex-col gap-6">
       <PageHeading>Log in</PageHeading>
-      <EmptyState title="Coming soon" description="This page is still being built." />
+
+      <div className="w-full max-w-md">
+        <LoginForm
+          onSuccess={() => {
+            void navigate(next, { replace: true });
+          }}
+        />
+      </div>
     </section>
   );
 }
