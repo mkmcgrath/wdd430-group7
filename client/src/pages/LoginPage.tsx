@@ -70,7 +70,9 @@ export default function LoginPage() {
 
       <div className="w-full max-w-md">
         <LoginForm
-          onSuccess={() => navigate(next, { replace: true })}
+          onSuccess={() => {
+            void navigate(next, { replace: true });
+          }}
         />
       </div>
     </section>

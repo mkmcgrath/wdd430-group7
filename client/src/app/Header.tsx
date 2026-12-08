@@ -33,7 +33,7 @@ export function Header() {
       queryClient.removeQueries({ queryKey: queryKeys.statsRoot });
       queryClient.removeQueries({ queryKey: queryKeys.myRacesRoot });
 
-      navigate('/');
+      void navigate('/');
     },
   });
 
@@ -81,7 +81,9 @@ export function Header() {
                     size="sm"
                     variant="secondary"
                     disabled={logoutMutation.isPending}
-                    onClick={() => logoutMutation.mutate()}
+                    onClick={() => {
+                      logoutMutation.mutate();
+                    }}
                   >
                     {logoutMutation.isPending ? 'Logging out...' : 'Log out'}
                   </Button>

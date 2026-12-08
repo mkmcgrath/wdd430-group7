@@ -70,7 +70,9 @@ export default function RegisterPage() {
 
       <div className="w-full max-w-md">
         <RegisterForm
-          onSuccess={() => navigate(next, { replace: true })}
+          onSuccess={() => {
+            void navigate(next, { replace: true });
+          }}
         />
       </div>
     </section>

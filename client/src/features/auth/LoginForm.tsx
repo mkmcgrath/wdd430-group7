@@ -1,5 +1,5 @@
 
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import {
@@ -7,7 +7,7 @@ import {
   publicUserSchema,
   type PublicUser,
 } from '@keyclashr/shared';
-
+import { z } from 'zod';
 import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/TextField';
 import { apiClient, isApiClientError } from '../../lib/apiClient';
@@ -47,7 +47,7 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
     },
   });
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const result = loginInputSchema.safeParse({
@@ -56,11 +56,11 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
     });
 
     if (!result.success) {
-      const errors = result.error.flatten().fieldErrors;
+      const errors = z.treeifyError(result.error).properties;
 
       setFieldErrors({
-        identifier: errors.identifier?.[0],
-        password: errors.password?.[0],
+        identifier: errors?.identifier?.errors[0],
+        password: errors?.password?.errors[0],
       });
 
       return;

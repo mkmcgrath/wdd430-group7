@@ -1,5 +1,6 @@
 
-import { useState, type FormEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
+import { z } from 'zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import {
@@ -70,7 +71,7 @@ export function RegisterForm({ onSuccess }: RegisterFormProps) {
     },
   });
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const result = registerInputSchema.safeParse({
@@ -82,11 +83,11 @@ export function RegisterForm({ onSuccess }: RegisterFormProps) {
     const errors: FieldErrors = {};
 
     if (!result.success) {
-      const validationErrors = result.error.flatten().fieldErrors;
+      const validationErrors = z.treeifyError(result.error).properties;
 
-      errors.username = validationErrors.username?.[0];
-      errors.email = validationErrors.email?.[0];
-      errors.password = validationErrors.password?.[0];
+      errors.username = validationErrors?.username?.errors[0];
+      errors.email = validationErrors?.email?.errors[0];
+      errors.password = validationErrors?.password?.errors[0];
     }
 
     if (password !== confirmPassword) {

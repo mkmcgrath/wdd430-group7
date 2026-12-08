@@ -89,15 +89,17 @@ describe('Header', () => {
   });
 
   it('logs out and returns the user to the homepage', async () => {
-    fetchMock.mockImplementation(async (_input, init) => {
+    fetchMock.mockImplementation((_input, init) => {
       if (init?.method === 'POST') {
-        return new Response(null, { status: 204 });
+        return Promise.resolve(new Response(null, { status: 204 }));
       }
 
-      return new Response(JSON.stringify(user), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
+      return Promise.resolve(
+        new Response(JSON.stringify(user), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
     });
 
     renderHeader('/stats');
@@ -122,26 +124,30 @@ describe('Header', () => {
   });
 
   it('displays an error when logout fails', async () => {
-    fetchMock.mockImplementation(async (_input, init) => {
+    fetchMock.mockImplementation((_input, init) => {
       if (init?.method === 'POST') {
-        return new Response(
-          JSON.stringify({
-            error: {
-              code: 'INTERNAL_ERROR',
-              message: 'Unable to log out',
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              error: {
+                code: 'INTERNAL_ERROR',
+                message: 'Unable to log out',
+              },
+            }),
+            {
+              status: 500,
+              headers: { 'Content-Type': 'application/json' },
             },
-          }),
-          {
-            status: 500,
-            headers: { 'Content-Type': 'application/json' },
-          },
+          ),
         );
       }
 
-      return new Response(JSON.stringify(user), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
+      return Promise.resolve(
+        new Response(JSON.stringify(user), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
     });
 
     renderHeader();
