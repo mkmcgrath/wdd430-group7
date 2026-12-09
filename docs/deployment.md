@@ -207,6 +207,7 @@ This temporary section is used to verify that a team member other than the CI/CD
 9. Confirm the production health endpoint returns `{"status":"ok"}` again.
 
 Safety notes:
+
 - Only revert the documentation test commit created for this walkthrough.
 - Never revert another team member's feature commit.
 - Do not perform deployments during a demo.
