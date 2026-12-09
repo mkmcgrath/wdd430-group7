@@ -191,3 +191,24 @@ it waits.
 | `/api/v1/health` returns 503                                      | The app can't reach Neon with `DATABASE_URL`. Check it's the pooled string and the password is current.                 |
 | First request takes ~1 minute                                     | Cold start. Expected on the free tier.                                                                                  |
 | Live rooms vanished                                               | A deploy or restart happened. Expected (in-memory room state).                                                          |
+
+## T-D-7 Walkthrough Verification
+
+This temporary section is used to verify that a team member other than the CI/CD owner can perform a deployment and rollback using this documentation.
+
+1. Start from an updated main branch and create a documentation-only change.
+2. Open a pull request and verify that all four CI checks pass: lint-typecheck, test, build, and e2e.
+3. Squash-merge the pull request and record the resulting commit SHA.
+4. Wait for the main CI workflow and Render deployment to finish.
+5. Verify that the production health endpoint returns `{"status":"ok"}`.
+6. Create a new branch from the latest main and revert only the documentation test commit using `git revert <test-commit-sha>`.
+7. Open a pull request for the revert and wait for all four CI checks.
+8. Squash-merge the revert pull request and verify that Render deploys successfully.
+9. Confirm the production health endpoint returns `{"status":"ok"}` again.
+
+Safety notes:
+
+- Only revert the documentation test commit created for this walkthrough.
+- Never revert another team member's feature commit.
+- Do not perform deployments during a demo.
+- Skip database password rotation for this exercise.
