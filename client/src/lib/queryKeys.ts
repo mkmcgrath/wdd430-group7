@@ -17,6 +17,13 @@ export const queryKeys = {
   /** `GET /me/races` */
   myRaces: (query: MyRacesQuery) => ['myRaces', query] as const,
 
+  /**
+   * `GET /passages/random` for solo practice. `round` makes each "Try another passage" a new
+   * fetch; `exclude` is the passage just typed (FR-SOLO-4).
+   */
+  practicePassage: (round: number, exclude: string | null) =>
+    ['practicePassage', round, exclude] as const,
+
   /** `GET /races/:id` */
   race: (id: string) => ['race', id] as const,
 } as const;
