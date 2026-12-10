@@ -1,4 +1,3 @@
-
 import {
   apiErrorSchema,
   practiceResultResponseSchema,
@@ -60,9 +59,7 @@ describe('POST /api/v1/practice-results', () => {
       practiceResults: { savePracticeResult: save },
     });
 
-    const res = await request(app)
-      .post('/api/v1/practice-results')
-      .send(INPUT);
+    const res = await request(app).post('/api/v1/practice-results').send(INPUT);
 
     expect(res.status).toBe(401);
     expect(apiErrorSchema.parse(res.body).error.code).toBe('UNAUTHORIZED');

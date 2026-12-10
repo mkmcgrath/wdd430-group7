@@ -1,10 +1,4 @@
-
-import {
-  MAX_PLAUSIBLE_WPM,
-  accuracy,
-  wpm,
-  type PracticeResultInput,
-} from '@keyclashr/shared';
+import { MAX_PLAUSIBLE_WPM, accuracy, wpm, type PracticeResultInput } from '@keyclashr/shared';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { AppError } from '../http/errors.js';
 
@@ -33,20 +27,15 @@ export function createPracticeResultService(
 
       // 2. Verify that the user typed the entire passage.
       if (input.totalKeystrokes < passage.charCount) {
-        throw new AppError(
-          'VALIDATION_ERROR',
-          'Not enough keystrokes to complete the passage',
-          { field: 'totalKeystrokes' },
-        );
+        throw new AppError('VALIDATION_ERROR', 'Not enough keystrokes to complete the passage', {
+          field: 'totalKeystrokes',
+        });
       }
 
       // 3. Calculate scores on the server.
       // Never trust WPM or accuracy calculated by the browser.
       const calculatedWpm = wpm(passage.charCount, input.durationMs);
-      const calculatedAccuracy = accuracy(
-        input.totalKeystrokes,
-        input.errorKeystrokes,
-      );
+      const calculatedAccuracy = accuracy(input.totalKeystrokes, input.errorKeystrokes);
 
       // 4. Reject impossibly fast results.
       if (calculatedWpm > MAX_PLAUSIBLE_WPM) {

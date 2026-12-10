@@ -1,7 +1,4 @@
-import {
-  practiceResultResponseSchema,
-  type PassageDTO,
-} from '@keyclashr/shared';
+import { practiceResultResponseSchema, type PassageDTO } from '@keyclashr/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef } from 'react';
 import { Link } from 'react-router';
@@ -106,16 +103,17 @@ export function PracticeResults({
       )}
 
       {isAuthenticated && saveMutation.isSuccess && (
-        <p role="status" className="rounded-lg border border-green-200 bg-green-50 p-4 text-green-800">
+        <p
+          role="status"
+          className="rounded-lg border border-green-200 bg-green-50 p-4 text-green-800"
+        >
           Saved to your stats!
         </p>
       )}
 
       {isAuthenticated && saveMutation.isError && (
         <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4">
-          <p className="text-sm text-red-800">
-            {saveError}
-          </p>
+          <p className="text-sm text-red-800">{saveError}</p>
           <Button
             variant="secondary"
             onClick={() => {

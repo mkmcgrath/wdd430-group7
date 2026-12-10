@@ -108,13 +108,10 @@ describe.skipIf(databaseUrl === undefined)('practice result service (real Postgr
 
     expect(participant.wpm).toBeCloseTo(passage.charCount / 5);
     expect(participant.accuracy).toBeCloseTo(
-      (input.totalKeystrokes - input.errorKeystrokes) /
-        input.totalKeystrokes,
+      (input.totalKeystrokes - input.errorKeystrokes) / input.totalKeystrokes,
     );
 
-    expect(wpmSamplesSchema.parse(participant.wpmSamples)).toEqual(
-      input.wpmSamples,
-    );
+    expect(wpmSamplesSchema.parse(participant.wpmSamples)).toEqual(input.wpmSamples);
   });
 
   it('rejects a passage that does not exist', async () => {

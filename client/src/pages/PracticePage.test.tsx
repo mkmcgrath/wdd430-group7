@@ -44,12 +44,7 @@ const urlOf = (input: Parameters<typeof fetch>[0]): string =>
 beforeEach(() => {
   passages = [PASSAGE];
   me = unauthorized;
-  practiceResultResponses = [
-    json(
-      { raceId: '0b6c1b0e-4a9b-4d47-9a43-6f2b3c1d2e4f' },
-      201,
-    ),
-  ];
+  practiceResultResponses = [json({ raceId: '0b6c1b0e-4a9b-4d47-9a43-6f2b3c1d2e4f' }, 201)];
   fetchMock.mockImplementation((input) => {
     const url = urlOf(input);
     if (url.startsWith('/api/v1/auth/me')) return Promise.resolve(me());
@@ -259,15 +254,12 @@ describe('PracticePage (FR-SOLO-*)', () => {
 
     typeWholePassage();
 
-    expect(
-      await screen.findByText('Saved to your stats!'),
-    ).toBeDefined();
+    expect(await screen.findByText('Saved to your stats!')).toBeDefined();
 
     expect(
       fetchMock.mock.calls.some(
         ([request, init]) =>
-          urlOf(request).includes('/practice-results') &&
-          init?.method === 'POST',
+          urlOf(request).includes('/practice-results') && init?.method === 'POST',
       ),
     ).toBe(true);
 
@@ -278,14 +270,8 @@ describe('PracticePage (FR-SOLO-*)', () => {
     me = () => json(USER);
 
     practiceResultResponses = [
-      json(
-        { error: { code: 'INTERNAL', message: 'Save failed' } },
-        500,
-      ),
-      json(
-        { raceId: '0b6c1b0e-4a9b-4d47-9a43-6f2b3c1d2e4f' },
-        201,
-      ),
+      json({ error: { code: 'INTERNAL', message: 'Save failed' } }, 500),
+      json({ raceId: '0b6c1b0e-4a9b-4d47-9a43-6f2b3c1d2e4f' }, 201),
     ];
 
     renderPractice();
@@ -300,22 +286,18 @@ describe('PracticePage (FR-SOLO-*)', () => {
 
     const alert = await screen.findByRole('alert');
 
-    expect(within(alert).getByRole('button', {
-      name: 'Retry',
-    })).toBeDefined();
-
-    fireEvent.click(
-      within(alert).getByRole('button', { name: 'Retry' }),
-    );
-
     expect(
-      await screen.findByText('Saved to your stats!'),
+      within(alert).getByRole('button', {
+        name: 'Retry',
+      }),
     ).toBeDefined();
 
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByText('Saved to your stats!')).toBeDefined();
+
     const saveRequests = fetchMock.mock.calls.filter(
-      ([request, init]) =>
-        urlOf(request).includes('/practice-results') &&
-        init?.method === 'POST',
+      ([request, init]) => urlOf(request).includes('/practice-results') && init?.method === 'POST',
     );
 
     expect(saveRequests).toHaveLength(2);

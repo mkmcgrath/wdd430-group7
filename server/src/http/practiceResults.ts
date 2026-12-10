@@ -1,8 +1,4 @@
-
-import {
-  practiceResultInputSchema,
-  type PracticeResultResponse,
-} from '@keyclashr/shared';
+import { practiceResultInputSchema, type PracticeResultResponse } from '@keyclashr/shared';
 import { Router } from 'express';
 import type { PracticeResultService } from '../races/practiceResultService.js';
 import { AppError } from './errors.js';
@@ -27,10 +23,7 @@ export function createPracticeResultsRouter({
     '/practice-results',
     requireAuth,
     validate(schemas),
-    async (
-      _req,
-      res: AuthedResponse<PracticeResultResponse, ValidatedLocals<typeof schemas>>,
-    ) => {
+    async (_req, res: AuthedResponse<PracticeResultResponse, ValidatedLocals<typeof schemas>>) => {
       const user = res.locals.user;
       const input = res.locals.validated.body;
 
