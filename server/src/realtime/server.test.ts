@@ -25,6 +25,7 @@ const passage: PassageDTO = {
   difficulty: 'EASY',
   source: 'Test',
 };
+const RACE_ID = '00000000-0000-4000-8000-0000000000aa';
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup();
@@ -505,7 +506,9 @@ describe('T-A-4 Socket.IO server', () => {
   });
   it('validates and relays progress, samples on timers, and completes both players', async () => {
     let time = 0;
-    const completed = vi.fn<NonNullable<RealtimeOptions['onCompleted']>>().mockResolvedValue();
+    const completed = vi
+      .fn<NonNullable<RealtimeOptions['onCompleted']>>()
+      .mockResolvedValue(RACE_ID);
     const server = await setup({
       now: () => time,
       onCompleted: completed,
@@ -625,6 +628,103 @@ describe('T-A-4 Socket.IO server', () => {
     await disconnected;
     await server.close();
     expect(server.io.sockets.sockets.size).toBe(0);
+  });
+});
+
+// T-B-6: the save runs after results are shown; its raceId arrives in a second broadcast.
+describe('T-B-6 duel persistence hook', () => {
+  async function raceToResults(onCompleted: NonNullable<RealtimeOptions['onCompleted']>) {
+    let time = 0;
+    const server = await setup({
+      now: () => time,
+      onCompleted,
+      resolveSession: (cookie) =>
+        Promise.resolve(cookie ? { userId: 'registered', username: 'Alice' } : null),
+    });
+    const a = await server.connect({ Cookie: 'registered' });
+    const b = await server.connect();
+    const created = await create(a);
+    await join(b, created.room.code);
+    // Everything each player receives from here on, in order.
+    const seen: { a: RoomSnapshot[]; b: RoomSnapshot[] } = { a: [], b: [] };
+    a.on('room:state', (room) => seen.a.push(room));
+    b.on('room:state', (room) => seen.b.push(room));
+    const countdown = state(b, (room) => room.phase === 'countdown');
+    a.emit('player:ready', { ready: true });
+    b.emit('player:ready', { ready: true });
+    await countdown;
+    time = 30_100;
+    const shown = state(b, (room) => room.phase === 'results');
+    const done = { position: 100, totalKeystrokes: 100, errorKeystrokes: 0 };
+    a.emit('race:progress', done);
+    b.emit('race:progress', done);
+    const results = await shown;
+    if (results.phase !== 'results') throw new Error('Expected results');
+    return { a, b, results, seen };
+  }
+  const flush = () =>
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, 50);
+    });
+
+  it('shows results at once, then re-broadcasts them with the saved raceId', async () => {
+    const saved = vi.fn<NonNullable<RealtimeOptions['onCompleted']>>().mockResolvedValue(RACE_ID);
+    const { results, seen } = await raceToResults(saved);
+    await flush();
+    // The first results broadcast doesn't wait for the database.
+    expect(results.results.raceId).toBeNull();
+    for (const states of [seen.a, seen.b]) {
+      const shown = states.flatMap((room) => (room.phase === 'results' ? [room.results] : []));
+      expect(shown.map((r) => r.raceId)).toEqual([null, RACE_ID]);
+      expect(shown.at(-1)?.participants).toEqual(results.results.participants);
+    }
+    expect(saved).toHaveBeenCalledTimes(1);
+    expect(saved.mock.calls[0]?.[0].participants.map((p) => p.seat.userId)).toEqual([
+      'registered',
+      null,
+    ]);
+  });
+
+  it('keeps raceId null and logs when the save fails (NFR-REL-3)', async () => {
+    const logged = vi.spyOn(silentLogger, 'error');
+    try {
+      const failing = vi
+        .fn<NonNullable<RealtimeOptions['onCompleted']>>()
+        .mockRejectedValue(new Error('db down'));
+      const { results, seen } = await raceToResults(failing);
+      await flush();
+      expect(results.results.raceId).toBeNull();
+      const withId = [...seen.a, ...seen.b].filter(
+        (room) => room.phase === 'results' && room.results.raceId !== null,
+      );
+      expect(withId).toEqual([]);
+      expect(logged).toHaveBeenCalledWith(
+        expect.objectContaining({ err: 'db down' }),
+        'race persistence failed',
+      );
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it('does not attach a raceId once the room has moved on from those results', async () => {
+    let resolveSave: (raceId: string) => void = () => undefined;
+    const pending = vi.fn<NonNullable<RealtimeOptions['onCompleted']>>(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    const { a, b } = await raceToResults(pending);
+    const left = state(b, (room) => room.phase !== 'results');
+    a.emit('room:leave');
+    await left;
+    const later: RoomSnapshot[] = [];
+    b.on('room:state', (room) => later.push(room));
+    resolveSave(RACE_ID);
+    await flush();
+    expect(pending).toHaveBeenCalledTimes(1);
+    expect(later).toEqual([]);
   });
 });
 

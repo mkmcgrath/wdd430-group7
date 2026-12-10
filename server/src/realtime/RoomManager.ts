@@ -45,8 +45,8 @@ export type RoomManagerOptions = {
   selectPassage: SelectPassage;
   timings?: RaceTimings;
   now?: () => number;
-  /** Transactional persistence is supplied by T-B-6. */
-  onCompleted?: (room: Extract<Room, { phase: 'results' }>) => Promise<void>;
+  /** Saves a finished duel and resolves its `raceId` (T-B-6, `races/raceService.ts`). */
+  onCompleted?: (room: Extract<Room, { phase: 'results' }>) => Promise<string>;
 };
 const channel = (code: string) => `room:${code}`;
 const timerKey = (timer: RoomTimer) =>
@@ -376,14 +376,42 @@ export class RoomManager {
           this.remove(entry);
           break;
         case 'persist':
-          if (this.options.onCompleted)
-            void this.options.onCompleted(effect.room).catch(() => {
-              this.options.logger.error('race persistence failed');
-            });
+          if (this.options.onCompleted) this.persist(entry, effect.room, this.options.onCompleted);
           else this.options.logger.warn('race persistence is not configured');
           break;
       }
     }
+  }
+
+  /**
+   * Results are broadcast at once with `raceId: null`; once the save resolves, the id is
+   * added and the results re-broadcast (FR-RES-5). On failure they stay unsaved (NFR-REL-3).
+   */
+  private persist(
+    entry: Entry,
+    completed: Extract<Room, { phase: 'results' }>,
+    save: NonNullable<RoomManagerOptions['onCompleted']>,
+  ): void {
+    save(completed).then(
+      (raceId) => {
+        const room = entry.room;
+        // Skip if the room closed, or moved on (e.g. a rematch) while the write ran.
+        if (
+          this.rooms.get(room.code) !== entry ||
+          room.phase !== 'results' ||
+          room.round !== completed.round
+        )
+          return;
+        entry.room = { ...room, results: { ...room.results, raceId } };
+        this.io.to(channel(room.code)).emit('room:state', snapshot(entry.room, this.now()));
+      },
+      (error: unknown) => {
+        this.options.logger.error(
+          { code: completed.code, err: error instanceof Error ? error.message : 'unknown' },
+          'race persistence failed',
+        );
+      },
+    );
   }
 
   private schedule(entry: Entry, timer: RoomTimer): void {
