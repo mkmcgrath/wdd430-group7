@@ -1,3 +1,5 @@
+import type { PracticeResultService } from './races/practiceResultService.js';
+import { createPracticeResultsRouter } from './http/practiceResults.js';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
@@ -29,6 +31,8 @@ export type AppOptions = {
   secureCookies: boolean;
   /** Absolute path to `client/dist`. Omit when the client is served by Vite (dev) or in API tests. */
   clientDistDir?: string;
+  /** Saves completed solo practice results (T-B-5). */
+  practiceResults: PracticeResultService;
 };
 
 /** Express app factory (§10). No `listen()` here, so tests can use supertest. */
@@ -38,6 +42,7 @@ export function createApp({
   trustProxy,
   authService,
   passageService,
+  practiceResults,
   resolveSession,
   secureCookies,
   clientDistDir,
@@ -72,6 +77,7 @@ export function createApp({
   const requireAuth = createRequireAuth(resolveSession);
   api.use(createAuthRouter({ auth: authService, requireAuth, secureCookies }));
   api.use(createPassagesRouter({ passages: passageService }));
+  api.use(createPracticeResultsRouter({ practiceResults, requireAuth }));
   api.use(apiNotFound);
   app.use('/api/v1', api);
   app.use('/api', apiNotFound);

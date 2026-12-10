@@ -45,8 +45,8 @@ export default function PracticePage() {
           passage={passageQuery.data}
           onRestart={restart}
           onTryAnother={tryAnother}
-          // Only a confirmed guest sees the prompt; an unknown session shows nothing.
           isGuest={me.data === null}
+          isAuthenticated={me.data !== null && me.data !== undefined}
         />
       )}
     </section>

@@ -12,6 +12,7 @@ import { createPassageSelector } from './realtime/passages.js';
 import { createPingDb, createPrisma } from './db/prisma.js';
 import { createLogger } from './logger.js';
 import { registerGracefulShutdown } from './shutdown.js';
+import { createPracticeResultService } from './races/practiceResultService.js';
 
 function readEnvOrExit(): Env {
   try {
@@ -43,6 +44,7 @@ const app = createApp({
   trustProxy: env.NODE_ENV === 'production',
   authService: createAuthService(prisma),
   passageService: createPassageService(prisma),
+  practiceResults: createPracticeResultService(prisma),
   resolveSession,
   secureCookies: env.NODE_ENV === 'production',
   ...(hasClientBuild ? { clientDistDir } : {}),
