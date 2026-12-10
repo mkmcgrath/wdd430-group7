@@ -82,10 +82,23 @@ export const roomSnapshotSchema = z.discriminatedUnion('phase', [
   }),
 ]);
 
+export const progressPayloadSchema = z
+  .object({
+    position: z.int().min(0),
+    totalKeystrokes: z.int().min(0),
+    errorKeystrokes: z.int().min(0),
+  })
+  .refine((p) => p.errorKeystrokes <= p.totalKeystrokes, {
+    error: 'errorKeystrokes must not exceed totalKeystrokes',
+    path: ['errorKeystrokes'],
+  });
+
 export const joinedRoomSchema = z.object({
   seatId: seatIdSchema,
   seatToken: z.string().min(1),
   room: roomSnapshotSchema,
+  /** Private progress baseline for the acknowledged seat when reclaiming during a race. */
+  resumeProgress: progressPayloadSchema.optional(),
 });
 
 /** Server → client `race:progress` (hot path). */
@@ -117,17 +130,6 @@ export const roomJoinPayloadSchema = z.object({
 export const playerReadyPayloadSchema = z.object({
   ready: z.boolean(),
 });
-
-export const progressPayloadSchema = z
-  .object({
-    position: z.int().min(0),
-    totalKeystrokes: z.int().min(0),
-    errorKeystrokes: z.int().min(0),
-  })
-  .refine((p) => p.errorKeystrokes <= p.totalKeystrokes, {
-    error: 'errorKeystrokes must not exceed totalKeystrokes',
-    path: ['errorKeystrokes'],
-  });
 
 export type RoomCreatePayload = z.infer<typeof roomCreatePayloadSchema>;
 /** Shape the client sends (code before trimming/uppercasing). */

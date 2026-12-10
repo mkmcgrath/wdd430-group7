@@ -1,4 +1,4 @@
-import { ERROR_BUFFER_MAX } from '@keyclashr/shared';
+import { ERROR_BUFFER_MAX, type ProgressPayload } from '@keyclashr/shared';
 
 export type TypingState = Readonly<{
   passage: string;
@@ -15,18 +15,20 @@ export type TypingAction =
   | { type: 'INSERT'; text: string }
   | { type: 'BACKSPACE' }
   | { type: 'DELETE_WORD' }
-  | { type: 'RESET'; passage: string };
+  | { type: 'RESET'; passage: string; resume?: ProgressPayload | undefined };
 
-export function createTypingState(passage: string): TypingState {
+export function createTypingState(passage: string, resume?: ProgressPayload): TypingState {
+  const position = resume?.position ?? 0;
+  const committed = position === 0 ? 0 : passage.lastIndexOf(' ', position - 1) + 1;
   return {
     passage,
-    committed: 0,
-    input: '',
-    position: 0,
-    totalKeystrokes: 0,
-    errorKeystrokes: 0,
+    committed,
+    input: passage.slice(committed, position),
+    position,
+    totalKeystrokes: resume?.totalKeystrokes ?? 0,
+    errorKeystrokes: resume?.errorKeystrokes ?? 0,
     hasError: false,
-    finished: passage.length === 0,
+    finished: position === passage.length,
   };
 }
 
@@ -115,7 +117,7 @@ export function typingReducer(state: TypingState, action: TypingAction): TypingS
       return updateInput(state, '');
 
     case 'RESET':
-      return createTypingState(action.passage);
+      return createTypingState(action.passage, action.resume);
 
     default: {
       const exhaustive: never = action;

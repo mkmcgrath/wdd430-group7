@@ -20,15 +20,23 @@ export type RaceViewProps = {
   /** False while reconnecting: typing is disabled (FR-DC-6). */
   online: boolean;
   sendProgress: (payload: ProgressPayload) => void;
+  resumeProgress?: ProgressPayload | undefined;
 };
 
 const percentOf = (position: number, charCount: number): number =>
   charCount === 0 ? 0 : (position / charCount) * 100;
 
 /** FR-RACE-2…6: live typing, both progress tracks, the race timer and the finish state. */
-export function RaceView({ room, seatId, clockOffsetMs, online, sendProgress }: RaceViewProps) {
+export function RaceView({
+  room,
+  seatId,
+  clockOffsetMs,
+  online,
+  sendProgress,
+  resumeProgress,
+}: RaceViewProps) {
   const { passage } = room;
-  const engine = useTypingEngine(passage.text);
+  const engine = useTypingEngine(passage.text, resumeProgress);
   const serverNow = useServerNow(clockOffsetMs, 250);
   const elapsedMs = Math.max(0, serverNow - room.startedAt);
   const remainingMs = Math.max(0, room.endsAt - serverNow);
@@ -46,6 +54,7 @@ export function RaceView({ room, seatId, clockOffsetMs, online, sendProgress }: 
     engine.finished,
     online && !finishedByServer,
     sendProgress,
+    resumeProgress,
   );
 
   // FR-RACE-2: focus the input when the race starts, and again after a reconnect.
@@ -104,7 +113,7 @@ export function RaceView({ room, seatId, clockOffsetMs, online, sendProgress }: 
 
       <PassageDisplay passage={passage.text} committed={engine.committed} input={engine.input} />
 
-      {engine.finished ? (
+      {engine.finished || finishedByServer ? (
         <FinishedPanel
           stats={
             finishedByServer
@@ -169,8 +178,9 @@ function useProgressSender(
   finished: boolean,
   enabled: boolean,
   send: (payload: ProgressPayload) => void,
+  initial?: ProgressPayload,
 ): void {
-  const [throttle] = useState(() => createProgressThrottle(send));
+  const [throttle] = useState(() => createProgressThrottle(send, undefined, undefined, initial));
   useEffect(
     () => () => {
       throttle.dispose();
@@ -180,7 +190,10 @@ function useProgressSender(
 
   const { position, totalKeystrokes, errorKeystrokes } = payload;
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      throttle.dispose();
+      return;
+    }
     throttle.update({ position, totalKeystrokes, errorKeystrokes }, finished);
   }, [throttle, enabled, position, totalKeystrokes, errorKeystrokes, finished]);
 }

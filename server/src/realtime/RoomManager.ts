@@ -19,6 +19,7 @@ import {
 } from '@keyclashr/shared';
 import type { Logger } from '../logger.js';
 import {
+  canJoinOpenSeat,
   createRoom,
   roomTimers,
   transition,
@@ -38,6 +39,7 @@ type Entry = {
   timers: Map<string, ReturnType<typeof setTimeout>>;
   epoch: number;
   passage: Promise<PassageDTO> | null;
+  rematchLookup: Promise<PassageDTO> | null;
   plausibilityFailures: Map<SeatId, number>;
 };
 export type RoomManagerOptions = {
@@ -91,6 +93,7 @@ export class RoomManager {
       timers: new Map(),
       epoch: 0,
       passage: null,
+      rematchLookup: null,
       plausibilityFailures: new Map(),
     };
     this.rooms.set(code, entry);
@@ -137,7 +140,7 @@ export class RoomManager {
     if (entry.room.phase === 'countdown' || entry.room.phase === 'racing')
       return err('RACE_IN_PROGRESS', 'A race is in progress in this room');
     const seatId = SEAT_IDS.find((id) => !entry.bindings.has(id));
-    if (entry.room.phase !== 'waiting' || !seatId)
+    if (!canJoinOpenSeat(entry.room) || !seatId)
       return err('ROOM_FULL', 'This race already has two players');
     if (!displayName) return err('INVALID_PAYLOAD', 'A nickname is required for guests');
     return this.takeSeat(entry, socket, seatId, displayName, now);
@@ -210,6 +213,59 @@ export class RoomManager {
           code: 'INTERNAL',
           message: 'Unable to start the race. Try again',
         });
+    }
+  }
+
+  async rematch(socket: RoomSocket): Promise<void> {
+    const membership = this.membership(socket);
+    if (!membership) return;
+    const { entry, seatId, binding } = membership;
+    const now = this.now();
+    this.refresh(entry, now);
+    const room = entry.room;
+    if (
+      room.phase !== 'results' ||
+      room.seats.length !== 2 ||
+      room.rematchRequestedBy.includes(seatId)
+    )
+      return;
+
+    if (room.rematchRequestedBy.length === 0) {
+      this.apply(entry, { type: 'rematch', seatId }, now);
+      return;
+    }
+
+    const revision = binding.revision;
+    const lookup = (entry.rematchLookup ??= this.options.selectPassage(room.passage.id));
+    try {
+      const passage = await lookup;
+      if (this.rooms.get(room.code) !== entry) return;
+      const readyAt = this.now();
+      this.refresh(entry, readyAt);
+      const current = this.membership(socket);
+      if (
+        current?.binding !== binding ||
+        binding.revision !== revision ||
+        current.entry.room.phase !== 'results' ||
+        current.entry.room.round !== room.round ||
+        current.entry.room.seats.length !== 2
+      )
+        return;
+
+      if (passage.id === room.passage.id) throw new Error('Rematch passage must be different');
+      this.apply(entry, { type: 'rematch', seatId, passage }, readyAt);
+      // Preserve the new passage if the rematch countdown is cancelled.
+      entry.passage = lookup;
+    } catch {
+      this.options.logger.error('rematch passage lookup failed');
+      if (this.membership(socket)?.binding === binding && binding.revision === revision) {
+        socket.emit('server:error', {
+          code: 'INTERNAL',
+          message: 'Unable to start a rematch. Try again',
+        });
+      }
+    } finally {
+      if (entry.rematchLookup === lookup) entry.rematchLookup = null;
     }
   }
 
@@ -321,7 +377,16 @@ export class RoomManager {
       !entry.room.seats.some((seat) => seat.seatId === seatId)
     )
       return err('NOT_IN_ROOM', 'The seat could not be assigned. Please rejoin');
-    return ok({ seatId, seatToken, room: snapshot(entry.room, now) });
+    const resumeProgress =
+      entry.room.phase === 'racing'
+        ? entry.room.participants.find((p) => p.seat.seatId === seatId)?.progress
+        : undefined;
+    return ok({
+      seatId,
+      seatToken,
+      room: snapshot(entry.room, now),
+      ...(resumeProgress && { resumeProgress }),
+    });
   }
 
   private attach(socket: RoomSocket, code: string, seatId: SeatId): void {

@@ -236,6 +236,23 @@ describe('disconnect grace (§6.6)', () => {
       participants: [{ status: 'FORFEIT', endedAt: 16500 }, { status: null }],
     });
   });
+  it('settles the result if a disconnected finisher reclaims after the opponent forfeits', () => {
+    const finished = progress(fixture('racing'), 'A', 100, 6000).room;
+    const opponentOffline = transition(finished, { type: 'disconnect', seatId: 'B' }, 6100).room;
+    const bothOffline = transition(opponentOffline, { type: 'disconnect', seatId: 'A' }, 6200).room;
+    const forfeited = fire(bothOffline, 'grace', 'B').room;
+    expect(forfeited.phase).toBe('racing');
+    const reclaimed = transition(forfeited, { type: 'reconnect', seatId: 'A' }, 21150);
+    expect(reclaimed.room).toMatchObject({
+      phase: 'results',
+      results: {
+        participants: [
+          { status: 'FINISHED', result: 'WIN', durationMs: 5000 },
+          { status: 'FORFEIT', result: 'LOSS' },
+        ],
+      },
+    });
+  });
   it.each(['leave', 'grace'] as const)(
     'abandons both forfeits via %s without persistence',
     (method) => {

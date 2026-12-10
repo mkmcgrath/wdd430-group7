@@ -18,11 +18,10 @@ come from `shared`.
 - Keep seat tokens and socket IDs outside this state. `reconnect` means the
   manager has already authenticated a seat reclaim. It must also prevent events
   from an old socket from affecting the replacement connection.
-- Supply a preselected passage with `ready: true` and `rematch`.
-  Un-ready events do not require a passage. The machine consumes
-  it only when both players have opted in. The second rematch request must carry
-  a different passage ID; otherwise it is ignored. Passage lookup and randomness
-  belong to the manager.
+- Supply a preselected passage with `ready: true`. The machine uses it when both
+  players are ready. The first `rematch` request records consent. The second
+  carries a different passage ID to start the countdown. Passage lookup and
+  randomness belong to the manager.
 - Validate progress bounds, monotonic keystroke counters and plausibility before
   dispatching `progress` (T-A-5). Pass the participant's existing WPM samples
   with the event. The machine schedules periodic samples through timer effects,

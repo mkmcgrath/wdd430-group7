@@ -611,6 +611,237 @@ describe('T-A-4 Socket.IO server', () => {
     );
     expect(await relayed).toEqual({ seatId: 'A', position: 50, wpm: 120, finished: false });
   });
+  describe('T-A-6 race lifecycle', () => {
+    async function startRace(options: Partial<RealtimeOptions> = {}) {
+      let now = 0;
+      const server = await setup({ now: () => now, ...options });
+      const a = await server.connect({ Cookie: 'registered' });
+      const b = await server.connect();
+      const created = await create(a);
+      const opponent = await join(b, created.room.code);
+      const countdown = state(a, (room) => room.phase === 'countdown');
+      a.emit('player:ready', { ready: true });
+      b.emit('player:ready', { ready: true });
+      const pending = await countdown;
+      if (pending.phase !== 'countdown') throw new Error('Expected countdown');
+      now = pending.startsAt + 5000;
+      const racing = state(a, (room) => room.phase === 'racing');
+      const payload = { position: 40, totalKeystrokes: 50, errorKeystrokes: 5 };
+      a.emit('race:progress', payload);
+      await racing;
+      // An ack for a later packet ensures the server has handled the progress update.
+      await a
+        .timeout(1500)
+        .emitWithAck('room:join', { code: created.room.code, seatToken: created.seatToken });
+      const finish = async () => {
+        const results = state(a, (room) => room.phase === 'results');
+        a.emit('race:progress', { position: 100, totalKeystrokes: 110, errorKeystrokes: 5 });
+        b.emit('race:progress', { position: 100, totalKeystrokes: 100, errorKeystrokes: 0 });
+        return results;
+      };
+      return {
+        ...server,
+        a,
+        b,
+        created,
+        opponent,
+        payload,
+        finish,
+        advance: (ms: number) => {
+          now += ms;
+        },
+      };
+    }
+
+    it('reclaims a racing seat with its accepted position and private counters', async () => {
+      const { a, b, connect, created, payload } = await startRace();
+      const disconnected = state(b, (room) => room.seats[0]?.connection === 'disconnected');
+      a.disconnect();
+      const grace = await disconnected;
+      expect(grace.seats[0]?.graceEndsAt).toBe(grace.serverNow + 200);
+      expect(grace).not.toHaveProperty('resumeProgress');
+      const replacement = await connect();
+      const joined = data(
+        await replacement.timeout(1500).emitWithAck('room:join', {
+          code: created.room.code,
+          seatToken: created.seatToken,
+        }),
+      );
+      expect(joined).toMatchObject({
+        seatId: 'A',
+        resumeProgress: payload,
+        room: { phase: 'racing', progress: { A: { position: 40 } } },
+      });
+      const relayed = new Promise<unknown>((resolve) => {
+        b.once('race:progress', resolve);
+      });
+      replacement.emit('race:progress', { position: 41, totalKeystrokes: 51, errorKeystrokes: 5 });
+      expect(await relayed).toMatchObject({ seatId: 'A', position: 41 });
+    });
+
+    it('forfeits an expired seat while the opponent can finish', async () => {
+      const { a, b, connect, created, advance } = await startRace();
+      const disconnected = state(b, (room) => room.seats[0]?.connection === 'disconnected');
+      a.disconnect();
+      await disconnected;
+      advance(200);
+      const replacement = await connect();
+      const token: unknown = await replacement.timeout(1500).emitWithAck('room:join', {
+        code: created.room.code,
+        seatToken: created.seatToken,
+      });
+      expect(token).toMatchObject({ ok: false, error: { code: 'INVALID_SEAT_TOKEN' } });
+      const results = state(b, (room) => room.phase === 'results');
+      b.emit('race:progress', { position: 100, totalKeystrokes: 100, errorKeystrokes: 0 });
+      expect(await results).toMatchObject({
+        results: {
+          participants: [
+            { seatId: 'A', status: 'FORFEIT', result: 'LOSS', durationMs: 5200 },
+            { seatId: 'B', status: 'FINISHED', result: 'WIN' },
+          ],
+        },
+      });
+      const reopened = data(
+        await replacement.timeout(1500).emitWithAck('room:join', {
+          code: created.room.code,
+          nickname: 'Carol',
+        }),
+      );
+      expect(reopened).toMatchObject({
+        seatId: 'A',
+        room: {
+          code: created.room.code,
+          phase: 'lobby',
+        },
+      });
+      expect(reopened.room.seats).toHaveLength(2);
+      expect(reopened.room.seats.find((seat) => seat.seatId === 'A')).toMatchObject({
+        displayName: 'Carol',
+        ready: false,
+      });
+      expect(reopened.room.seats.find((seat) => seat.seatId === 'B')?.ready).toBe(false);
+    });
+
+    it.each(['neither', 'A', 'B'])(
+      'closes an abandoned registered duel without saving when %s previously finished',
+      async (finishedSeat) => {
+        const completed = vi.fn<NonNullable<RealtimeOptions['onCompleted']>>();
+        const { a, b, connect, created, advance, io } = await startRace({
+          onCompleted: completed,
+          resolveSession: (cookie) =>
+            Promise.resolve(cookie ? { userId: 'user-1', username: 'Alice' } : null),
+        });
+        if (finishedSeat !== 'neither') {
+          const finished = state(
+            b,
+            (room) =>
+              room.phase === 'racing' &&
+              (finishedSeat === 'A'
+                ? room.progress.A?.finished === true
+                : room.progress.B?.finished === true),
+          );
+          const finisher = finishedSeat === 'A' ? a : b;
+          finisher.emit('race:progress', {
+            position: 100,
+            totalKeystrokes: 110,
+            errorKeystrokes: 5,
+          });
+          await finished;
+        }
+        const disconnected = state(b, (room) => room.seats[0]?.connection === 'disconnected');
+        a.disconnect();
+        await disconnected;
+        const second = io.sockets.sockets.get(b.id ?? '');
+        if (!second) throw new Error('Expected the second socket');
+        const bothDisconnected = new Promise<void>((resolve) => {
+          second.once('disconnect', () => {
+            resolve();
+          });
+        });
+        b.disconnect();
+        await bothDisconnected;
+        const replacement = await connect();
+        const early: unknown = await replacement
+          .timeout(1500)
+          .emitWithAck('room:join', { code: created.room.code, nickname: 'Carol' });
+        expect(early).toMatchObject({ ok: false, error: { code: 'RACE_IN_PROGRESS' } });
+        advance(200);
+        expect(
+          await replacement
+            .timeout(1500)
+            .emitWithAck('room:join', { code: created.room.code, seatToken: created.seatToken }),
+        ).toMatchObject({ ok: false, error: { code: 'ROOM_NOT_FOUND' } });
+        expect(completed).not.toHaveBeenCalled();
+      },
+    );
+
+    it('starts a rematch only after both players request one and excludes the last passage', async () => {
+      const nextPassage = {
+        ...passage,
+        id: '00000000-0000-4000-8000-000000000002',
+        text: 'b'.repeat(100),
+      };
+      const selectPassage = vi
+        .fn<RealtimeOptions['selectPassage']>()
+        .mockResolvedValueOnce(passage)
+        .mockResolvedValueOnce(nextPassage);
+      const { a, b, finish, advance } = await startRace({ selectPassage });
+      await finish();
+      const requested = state(
+        b,
+        (room) => room.phase === 'results' && room.rematchRequestedBy.includes('A'),
+      );
+      a.emit('race:rematch');
+      expect(await requested).toMatchObject({ rematchRequestedBy: ['A'] });
+      expect(selectPassage).toHaveBeenCalledTimes(1);
+      const countdown = state(a, (room) => room.phase === 'countdown');
+      a.emit('race:rematch');
+      b.emit('race:rematch');
+      const next = await countdown;
+      expect(next).toMatchObject({ passage: nextPassage });
+      expect(selectPassage).toHaveBeenLastCalledWith(passage.id);
+      expect(selectPassage).toHaveBeenCalledTimes(2);
+      advance(100);
+      const racing = state(a, (room) => room.phase === 'racing');
+      a.emit('race:progress', { position: 0, totalKeystrokes: 0, errorKeystrokes: 0 });
+      expect(await racing).toMatchObject({ progress: { A: { position: 0 }, B: { position: 0 } } });
+    });
+
+    it('discards a pending rematch if the opponent leaves results', async () => {
+      let resolvePassage: (passage: PassageDTO) => void = () => {
+        throw new Error('Passage lookup was never initialized');
+      };
+      const pending = new Promise<PassageDTO>((resolve) => {
+        resolvePassage = resolve;
+      });
+      const selectPassage = vi
+        .fn<RealtimeOptions['selectPassage']>()
+        .mockResolvedValueOnce(passage)
+        .mockReturnValueOnce(pending);
+      const { a, b, created, finish } = await startRace({ selectPassage });
+      await finish();
+      const requested = state(
+        a,
+        (room) => room.phase === 'results' && room.rematchRequestedBy.includes('B'),
+      );
+      b.emit('race:rematch');
+      await requested;
+      a.emit('race:rematch');
+      await vi.waitFor(() => {
+        expect(selectPassage).toHaveBeenCalledTimes(2);
+      });
+      const waiting = state(a, (room) => room.phase === 'waiting');
+      b.emit('room:leave');
+      await waiting;
+      resolvePassage({ ...passage, id: '00000000-0000-4000-8000-000000000002' });
+      const joined = data(
+        await a
+          .timeout(1500)
+          .emitWithAck('room:join', { code: created.room.code, seatToken: created.seatToken }),
+      );
+      expect(joined.room).toMatchObject({ phase: 'waiting', seats: [{ seatId: 'A' }] });
+    });
+  });
   it('rejects cross-origin browser handshakes', async () => {
     const server = await setup();
     await expect(server.connect({ Origin: 'https://elsewhere.example' })).rejects.toThrow();

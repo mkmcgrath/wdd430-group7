@@ -30,6 +30,7 @@ export type RaceClientState =
       connection: 'online' | 'reconnecting';
       /** `snapshot.serverNow − Date.now()`. Timers use `Date.now() + clockOffsetMs`. */
       clockOffsetMs: number;
+      resume?: { startedAt: number; generation: number; progress: ProgressPayload };
     };
 
 export type InRoomState = Extract<RaceClientState, { status: 'inRoom' }>;
@@ -99,6 +100,14 @@ export function createRaceStore({ getTransport, now = Date.now }: RaceStoreDeps)
           room: joined.room,
           connection: 'online',
           clockOffsetMs: joined.room.serverNow - now(),
+          ...(joined.room.phase === 'racing' &&
+            joined.resumeProgress && {
+              resume: {
+                startedAt: joined.room.startedAt,
+                generation,
+                progress: joined.resumeProgress,
+              },
+            }),
         },
       });
     }
