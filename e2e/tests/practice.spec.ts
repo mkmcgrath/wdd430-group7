@@ -44,7 +44,8 @@ test('typing a wrong character must be fixed before progress moves (flow 7)', as
   await expect(progress).toHaveAttribute('aria-valuenow', '0');
 
   await page.keyboard.press('Backspace');
-  await page.keyboard.type(first);
+  // Progress is a whole percent: 1 char of a 400-char passage rounds to 0, so type 3 (≥ 0.75%).
+  await page.keyboard.type(passage.slice(0, 3));
   await expect(field).not.toHaveAttribute('aria-invalid', 'true');
   await expect(progress).not.toHaveAttribute('aria-valuenow', '0');
 
