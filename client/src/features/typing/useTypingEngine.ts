@@ -1,9 +1,12 @@
+import type { ProgressPayload } from '@keyclashr/shared';
 import { useCallback, useEffect, useReducer, type KeyboardEvent } from 'react';
 
 import { createTypingState, typingReducer } from './typingReducer';
 
-export function useTypingEngine(passage: string) {
-  const [state, dispatch] = useReducer(typingReducer, passage, createTypingState);
+export function useTypingEngine(passage: string, resume?: ProgressPayload) {
+  const [state, dispatch] = useReducer(typingReducer, { passage, resume }, (initial) =>
+    createTypingState(initial.passage, initial.resume),
+  );
 
   // Handles new characters and normal backspacing.
   const handleInputChange = useCallback(
@@ -54,8 +57,9 @@ export function useTypingEngine(passage: string) {
     dispatch({
       type: 'RESET',
       passage,
+      resume,
     });
-  }, [passage]);
+  }, [passage, resume]);
 
   return {
     ...state,

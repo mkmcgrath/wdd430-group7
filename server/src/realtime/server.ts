@@ -175,6 +175,15 @@ export function createRealtimeServer(
       }
       manager.progress(socket, parsed.data);
     });
+    socket.on('race:rematch', () => {
+      void manager.rematch(socket).catch(() => {
+        options.logger.error('room rematch handler failed');
+        socket.emit('server:error', {
+          code: 'INTERNAL',
+          message: 'Unable to start a rematch. Try again',
+        });
+      });
+    });
     socket.on('disconnect', () => {
       manager.disconnect(socket);
     });

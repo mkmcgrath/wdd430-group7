@@ -65,7 +65,7 @@ countdown is cancelled. A failed lookup emits a generic error and is retryable.
 Pending lookups re-check socket ownership, room phase and command revision before
 applying readiness. Un-ready commands execute immediately without database I/O.
 
-## Follow-on tasks
+## Live race progress
 
 T-A-4 wires room creation, joining, readiness and socket ownership. T-A-5 adds
 `race:progress`: payload parsing, position bounds, non-decreasing keystroke
@@ -91,8 +91,31 @@ still racing. The client can show these stats immediately and use the final
 `results` snapshot for placement. This is an additive shared contract change
 for review against §14.1.
 
-Login/registration remains T-B-1, transactional duel persistence remains T-B-6,
-and rematch handling remains T-A-6. `RoomManagerOptions.onCompleted` receives the
+## Disconnects and rematches (T-A-6)
+
+A disconnected seat stays reserved until its grace deadline. Reclaiming it
+with the seat token cancels grace and replaces the old socket binding. During
+a race, the join acknowledgement also carries the seat's optional
+`resumeProgress` with its last accepted position and keystroke counters. The
+client restores the correct prefix of the current word from that baseline.
+The counters are sent only to the reclaiming socket. This addition to the join
+acknowledgement supports FR-DC-2 and extends the contract in §14.1.
+
+Grace expiry frees the seat. During racing it marks an unfinished participant
+as forfeited and the opponent can keep typing. Two forfeits close the room and
+skip the completion hook. The room also closes without saving if both seats
+expire during the race, even if one player already finished. A disconnected
+finisher can reclaim their seat and get their result if the opponent forfeits
+first. A departure during results returns the room to waiting if a seat is
+freed. If a seat was already freed before results, the room shows the result
+until a new player uses the invite and fills that seat in a fresh lobby.
+
+The first `race:rematch` request updates the results snapshot. The second
+starts a countdown after selecting a passage that excludes the last passage.
+The server checks that both seats and the same results round are still current
+after the lookup. If selection fails, the second player can retry.
+
+`RoomManagerOptions.onCompleted` receives the
 completed race once for a registered duel, including retained identities, raw
 counters, samples and placement. Guest-only and abandoned races are not passed to
 this hook. Results are immediately available with `raceId: null`; persistence

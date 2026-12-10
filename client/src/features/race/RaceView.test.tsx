@@ -103,6 +103,20 @@ describe('RaceView (FR-RACE-*)', () => {
     expect(props.sendProgress).not.toHaveBeenCalled();
   });
 
+  it('continues from the accepted word prefix and counters after seat reclaim', () => {
+    const { props } = renderRace({
+      resumeProgress: { position: 6, totalKeystrokes: 9, errorKeystrokes: 2 },
+    });
+    expect(input().value).toBe('ca');
+    expect(props.sendProgress).not.toHaveBeenCalled();
+    type('cat');
+    expect(props.sendProgress).toHaveBeenCalledWith({
+      position: 7,
+      totalKeystrokes: 10,
+      errorKeystrokes: 2,
+    });
+  });
+
   it('shows my result once finished, and the server numbers when confirmed (FR-RACE-6)', () => {
     const { rerender } = renderRace();
     typeWholePassage();

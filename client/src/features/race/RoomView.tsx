@@ -87,11 +87,13 @@ function InRoom({ race }: { race: InRoomState }) {
                 }}
               />
             );
-          case 'racing':
+          case 'racing': {
+            const resume = race.resume?.startedAt === room.startedAt ? race.resume : undefined;
             return (
               <RaceView
-                // A new race (rematch) starts a fresh typing engine.
-                key={room.startedAt}
+                // A new race or seat reclaim starts from its own accepted progress.
+                key={`${room.startedAt}:${resume?.generation ?? 0}`}
+                resumeProgress={resume?.progress}
                 room={room}
                 seatId={seatId}
                 clockOffsetMs={clockOffsetMs}
@@ -99,6 +101,7 @@ function InRoom({ race }: { race: InRoomState }) {
                 sendProgress={sendProgress}
               />
             );
+          }
           case 'results':
             return (
               <Results

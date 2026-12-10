@@ -25,6 +25,7 @@ export type Participant = Readonly<{
   status: ParticipantStatus | null;
   endedAt: number | null;
   wpmSamples: readonly WpmSample[];
+  graceExpired?: true;
 }>;
 type Pair = readonly [Participant, Participant];
 type Base = Readonly<{
@@ -64,7 +65,7 @@ export type RoomEvent =
   // Supply a preselected passage; only the toggle completing readiness uses it.
   | { type: 'ready'; seatId: SeatId; ready: true; passage: PassageDTO }
   | { type: 'ready'; seatId: SeatId; ready: false; passage?: PassageDTO }
-  | { type: 'rematch'; seatId: SeatId; passage: PassageDTO }
+  | { type: 'rematch'; seatId: SeatId; passage?: PassageDTO }
   | { type: 'timer'; timer: RoomTimer }
   // Accepted progress and samples only; raw socket payloads never enter here.
   | {
@@ -80,6 +81,10 @@ export type RoomEffect =
   | { type: 'persist'; room: Extract<Room, { phase: 'results' }> }
   | { type: 'close'; reason: 'abandoned' | 'idle' | 'empty' };
 export type Transition = { room: Room; effects: readonly RoomEffect[] };
+
+export function canJoinOpenSeat(room: Room): boolean {
+  return (room.phase === 'waiting' || room.phase === 'results') && room.seats.length < 2;
+}
 
 export function createRoom(
   code: string,
@@ -192,7 +197,8 @@ function rank(a: Participant, b: Participant): number {
 
 function settle(room: Extract<Room, { phase: 'racing' }>): Room {
   const [a, b] = room.participants;
-  if (a.status === 'FORFEIT' && b.status === 'FORFEIT') return { ...base(room), phase: 'closed' };
+  if ((a.status === 'FORFEIT' && b.status === 'FORFEIT') || (a.graceExpired && b.graceExpired))
+    return { ...base(room), phase: 'closed' };
   if (a.status === null || b.status === null) return room;
   const order = rank(a, b);
   const results: RaceResults = {
@@ -219,18 +225,26 @@ function settle(room: Extract<Room, { phase: 'racing' }>): Room {
   return { ...room, phase: 'results', results, rematchRequestedBy: [] };
 }
 
-function depart(room: Room, seatId: SeatId, at: number): Room {
+function depart(room: Room, seatId: SeatId, at: number, graceExpired = false): Room {
   const seats = room.seats.filter((seat) => seat.seatId !== seatId);
   if (room.phase !== 'racing') return reset(room, seats, at);
-  const end = (p: Participant) =>
-    p.seat.seatId === seatId ? endParticipant(p, 'FORFEIT', at, room.startedAt) : p;
-  return settle({
+  const end = (p: Participant): Participant => {
+    if (p.seat.seatId !== seatId) return p;
+    const ended = endParticipant(p, 'FORFEIT', at, room.startedAt);
+    return graceExpired ? { ...ended, graceExpired: true } : ended;
+  };
+  const next: Extract<Room, { phase: 'racing' }> = {
     ...room,
     seats,
     lastActivityAt: at,
     emptySince: seats.length === 0 ? at : null,
     participants: [end(room.participants[0]), end(room.participants[1])],
-  });
+  };
+  // A finished but disconnected opponent can still reclaim their seat. Wait
+  // for their reconnect, grace deadline, or the race cap before settling.
+  return graceExpired && seats.some((seat) => seat.connection === 'disconnected')
+    ? next
+    : settle(next);
 }
 
 function reduce(room: Room, event: RoomEvent, now: number): Room {
@@ -243,7 +257,7 @@ function reduce(room: Room, event: RoomEvent, now: number): Room {
       case 'empty':
         return { ...base(room), phase: 'closed' };
       case 'grace':
-        return event.timer.seatId ? depart(room, event.timer.seatId, event.timer.at) : room;
+        return event.timer.seatId ? depart(room, event.timer.seatId, event.timer.at, true) : room;
       case 'countdown': {
         if (room.phase !== 'countdown') return room;
         const [a, b] = room.seats;
@@ -295,7 +309,7 @@ function reduce(room: Room, event: RoomEvent, now: number): Room {
   }
   if (event.type === 'join') {
     if (
-      room.phase !== 'waiting' ||
+      !canJoinOpenSeat(room) ||
       room.seats.some(
         (seat) =>
           seat.seatId === event.seat.seatId ||
@@ -325,13 +339,14 @@ function reduce(room: Room, event: RoomEvent, now: number): Room {
   }
   if (event.type === 'reconnect') {
     if (seat.connection === 'connected') return room;
-    return {
+    const next: Room = {
       ...room,
       lastActivityAt: now,
       seats: room.seats.map((s) =>
         s === seat ? { ...s, connection: 'connected', graceEndsAt: null } : s,
       ),
     };
+    return next.phase === 'racing' ? settle(next) : next;
   }
   if (event.type === 'leave') return depart(room, seat.seatId, now);
   if (seat.connection !== 'connected') return room;
@@ -357,7 +372,7 @@ function reduce(room: Room, event: RoomEvent, now: number): Room {
         return room;
       const requests = [...room.rematchRequestedBy, seat.seatId];
       if (requests.length === 2) {
-        if (event.passage.id === room.passage.id) return room;
+        if (!event.passage || event.passage.id === room.passage.id) return room;
         return countdown(
           { ...room, seats: room.seats.map((s) => ({ ...s, ready: true })) },
           event.passage,
