@@ -3,6 +3,7 @@ import { createApp, type AppOptions } from '../app.js';
 import type { AuthService } from '../auth/authService.js';
 import type { PassageService } from '../passages/passageService.js';
 import { createLogger } from '../logger.js';
+import type { PracticeResultService } from '../races/practiceResultService.js';
 
 export const silentLogger = createLogger('silent');
 
@@ -22,6 +23,11 @@ export const unusedPassageService: PassageService = {
   pickRandom: () => Promise.reject(new Error('passageService not configured in this test')),
 };
 
+/** For tests that don't exercise practice results. */
+export const unusedPracticeResultService: PracticeResultService = {
+  savePracticeResult: notConfigured,
+};
+
 /** App with test defaults; override any option per test. Defaults to "nobody is logged in". */
 export const createTestApp = (overrides: Partial<AppOptions> = {}): Express =>
   createApp({
@@ -30,6 +36,7 @@ export const createTestApp = (overrides: Partial<AppOptions> = {}): Express =>
     trustProxy: false,
     authService: unusedAuthService,
     passageService: unusedPassageService,
+    practiceResults: unusedPracticeResultService,
     resolveSession: () => Promise.resolve(null),
     secureCookies: false,
     ...overrides,

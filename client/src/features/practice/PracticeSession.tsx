@@ -18,6 +18,7 @@ export type PracticeSessionProps = {
   onTryAnother: () => void;
   /** FR-SOLO-6: guests are told how to save results. */
   isGuest: boolean;
+  isAuthenticated: boolean;
 };
 
 /** One attempt at a passage: live typing (FR-SOLO-2/3), Restart (FR-SOLO-7), then results. */
@@ -26,6 +27,7 @@ export function PracticeSession({
   onRestart,
   onTryAnother,
   isGuest,
+  isAuthenticated,
 }: PracticeSessionProps) {
   const run = usePracticeRun(passage);
   const { finished, started } = run;
@@ -57,6 +59,7 @@ export function PracticeSession({
         result={run.result}
         onTryAnother={onTryAnother}
         isGuest={isGuest}
+        isAuthenticated={isAuthenticated}
       />
     );
   }

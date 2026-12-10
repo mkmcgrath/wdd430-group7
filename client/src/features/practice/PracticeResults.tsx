@@ -1,8 +1,11 @@
-import type { PassageDTO } from '@keyclashr/shared';
+import { practiceResultResponseSchema, type PassageDTO } from '@keyclashr/shared';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef } from 'react';
 import { Link } from 'react-router';
 import { Button, buttonClasses } from '../../components/ui';
 import { formatAccuracy, formatDuration, formatWpm } from '../race/seats';
+import { apiClient, isApiClientError } from '../../lib/apiClient';
+import { queryKeys } from '../../lib/queryKeys';
 import type { PracticeResult } from './practiceClock';
 
 export type PracticeResultsProps = {
@@ -10,21 +13,56 @@ export type PracticeResultsProps = {
   result: PracticeResult;
   onTryAnother: () => void;
   isGuest: boolean;
+  isAuthenticated: boolean;
 };
 
-/**
- * FR-SOLO-4: WPM, accuracy and time, Try another passage and Back home.
- * FR-SOLO-6: the guest prompt. Saving for logged-in users (FR-SOLO-5) is T-B-5, which posts
- * `result.input`. The WPM-over-time chart from `result.input.wpmSamples` is T-C-1.
- */
-export function PracticeResults({ passage, result, onTryAnother, isGuest }: PracticeResultsProps) {
+export function PracticeResults({
+  passage,
+  result,
+  onTryAnother,
+  isGuest,
+  isAuthenticated,
+}: PracticeResultsProps) {
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const hasStartedSaving = useRef(false);
+  const queryClient = useQueryClient();
 
-  // The typing input is gone, so move focus to the results; this also announces them.
+  const saveMutation = useMutation({
+    mutationFn: () =>
+      apiClient('/practice-results', {
+        method: 'POST',
+        body: result.input,
+        schema: practiceResultResponseSchema,
+      }),
+
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.statsRoot }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.myRacesRoot }),
+      ]);
+    },
+  });
+
+  const saveResult = saveMutation.mutate;
+
+  // Automatically save once authentication has been confirmed.
+  useEffect(() => {
+    if (!isAuthenticated || hasStartedSaving.current) return;
+
+    hasStartedSaving.current = true;
+    saveResult();
+  }, [isAuthenticated, saveResult]);
+
   useEffect(() => {
     headingRef.current?.focus();
   }, []);
+
+  const saveError = saveMutation.error
+    ? isApiClientError(saveMutation.error)
+      ? saveMutation.error.message
+      : 'Unable to save your results. Please try again.'
+    : null;
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-6">
@@ -56,6 +94,37 @@ export function PracticeResults({ passage, result, onTryAnother, isGuest }: Prac
           </Link>{' '}
           to save your results.
         </p>
+      )}
+
+      {isAuthenticated && saveMutation.isPending && (
+        <p role="status" className="text-sm text-slate-600">
+          Saving your results...
+        </p>
+      )}
+
+      {isAuthenticated && saveMutation.isSuccess && (
+        <p
+          role="status"
+          className="rounded-lg border border-green-200 bg-green-50 p-4 text-green-800"
+        >
+          Saved to your stats!
+        </p>
+      )}
+
+      {isAuthenticated && saveMutation.isError && (
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4">
+          <p className="text-sm text-red-800">{saveError}</p>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              saveResult();
+            }}
+            disabled={saveMutation.isPending}
+            className="mt-3"
+          >
+            Retry
+          </Button>
+        </div>
       )}
 
       <div className="flex flex-wrap gap-3">

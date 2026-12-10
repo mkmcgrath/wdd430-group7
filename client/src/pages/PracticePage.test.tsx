@@ -36,6 +36,7 @@ const fetchMock = vi.fn<typeof fetch>();
 /** Passages served in order by `GET /passages/random`; the last one repeats. */
 let passages: (PassageDTO | Response)[];
 let me: () => Response;
+let practiceResultResponses: Response[];
 
 const urlOf = (input: Parameters<typeof fetch>[0]): string =>
   typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -43,9 +44,19 @@ const urlOf = (input: Parameters<typeof fetch>[0]): string =>
 beforeEach(() => {
   passages = [PASSAGE];
   me = unauthorized;
+  practiceResultResponses = [json({ raceId: '0b6c1b0e-4a9b-4d47-9a43-6f2b3c1d2e4f' }, 201)];
   fetchMock.mockImplementation((input) => {
     const url = urlOf(input);
     if (url.startsWith('/api/v1/auth/me')) return Promise.resolve(me());
+    if (url.startsWith('/api/v1/practice-results')) {
+      const response = practiceResultResponses.shift();
+
+      if (!response) {
+        throw new Error('No practice result response queued');
+      }
+
+      return Promise.resolve(response);
+    }
     if (url.startsWith('/api/v1/passages/random')) {
       const next = passages.length > 1 ? passages.shift() : passages[0];
       if (next === undefined) throw new Error('no passage queued');
@@ -231,18 +242,65 @@ describe('PracticePage (FR-SOLO-*)', () => {
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
   });
 
-  it('does not show the guest prompt to a logged-in user', async () => {
+  it('saves results for a logged-in user', async () => {
     me = () => json(USER);
     renderPractice();
+
     await findInput();
-    // Let /auth/me resolve before finishing.
+
     await act(async () => {
       await Promise.resolve();
     });
+
     typeWholePassage();
 
-    expect(screen.getByRole('heading', { level: 2, name: 'Finished!' })).toBeDefined();
+    expect(await screen.findByText('Saved to your stats!')).toBeDefined();
+
+    expect(
+      fetchMock.mock.calls.some(
+        ([request, init]) =>
+          urlOf(request).includes('/practice-results') && init?.method === 'POST',
+      ),
+    ).toBe(true);
+
     expect(screen.queryByText(/to save your results/)).toBeNull();
+  });
+
+  it('allows a logged-in user to retry when saving fails', async () => {
+    me = () => json(USER);
+
+    practiceResultResponses = [
+      json({ error: { code: 'INTERNAL', message: 'Save failed' } }, 500),
+      json({ raceId: '0b6c1b0e-4a9b-4d47-9a43-6f2b3c1d2e4f' }, 201),
+    ];
+
+    renderPractice();
+
+    await findInput();
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    typeWholePassage();
+
+    const alert = await screen.findByRole('alert');
+
+    expect(
+      within(alert).getByRole('button', {
+        name: 'Retry',
+      }),
+    ).toBeDefined();
+
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByText('Saved to your stats!')).toBeDefined();
+
+    const saveRequests = fetchMock.mock.calls.filter(
+      ([request, init]) => urlOf(request).includes('/practice-results') && init?.method === 'POST',
+    );
+
+    expect(saveRequests).toHaveLength(2);
   });
 
   it('restarts the passage with the Restart button, without submitting (FR-SOLO-7)', async () => {
