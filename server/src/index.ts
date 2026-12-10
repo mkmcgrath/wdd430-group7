@@ -6,6 +6,7 @@ import { EnvError, loadEnv, raceTimingsFromEnv, type Env } from './config/env.js
 import { createAuthService } from './auth/authService.js';
 import { createSessionResolver } from './auth/session.js';
 import { createPassageService } from './passages/passageService.js';
+import { createRaceService } from './races/raceService.js';
 import { createRealtimeServer } from './realtime/server.js';
 import { createPassageSelector } from './realtime/passages.js';
 import { createPingDb, createPrisma } from './db/prisma.js';
@@ -52,6 +53,7 @@ const realtime = createRealtimeServer(server, {
   logger,
   resolveSession,
   selectPassage: createPassageSelector(prisma),
+  onCompleted: createRaceService(prisma).saveDuel,
   timings: raceTimingsFromEnv(env),
   trustProxy: env.NODE_ENV === 'production',
 });
