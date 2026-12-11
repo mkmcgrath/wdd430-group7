@@ -39,6 +39,28 @@ describe('Results (FR-RES-*)', () => {
     expect(rows[2]?.textContent).toBe('2leeLossForfeit3050.0%21.4 s');
   });
 
+  it('charts WPM over time with one line per player, winner first (FR-RES-2)', () => {
+    renderResults({
+      room: resultsRoom({
+        results: {
+          raceId: null,
+          participants: [
+            participant({ seatId: 'B', wpmSamples: [{ t: 1, wpm: 30 }] }),
+            participant({ seatId: 'A', wpmSamples: [{ t: 1, wpm: 62 }] }),
+          ],
+        },
+      }),
+    });
+    const figure = screen.getByRole('figure', { name: 'WPM over time' });
+    expect(
+      within(figure).getByText(
+        'kim (you) peaked at 62 WPM at 1 s and ended at 62 WPM. ' +
+          'lee peaked at 30 WPM at 1 s and ended at 30 WPM.',
+      ),
+    ).toBeDefined();
+    expect(within(figure).getByRole('button', { name: 'View as table' })).toBeDefined();
+  });
+
   it('requests a rematch, then waits (FR-RES-3)', () => {
     const { onRematch } = renderResults();
     fireEvent.click(screen.getByRole('button', { name: 'Rematch' }));

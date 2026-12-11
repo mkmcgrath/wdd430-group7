@@ -200,6 +200,13 @@ describe('PracticePage (FR-SOLO-*)', () => {
     expect(screen.queryByLabelText('Type the passage')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Restart' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Back home' }).getAttribute('href')).toBe('/');
+
+    // WPM-over-time chart with a table alternative, from the run's samples.
+    const figure = screen.getByRole('figure', { name: 'WPM over time' });
+    fireEvent.click(within(figure).getByRole('button', { name: 'View as table' }));
+    const table = within(figure).getByRole('table', { name: 'WPM over time' });
+    expect(within(table).getByRole('columnheader', { name: 'You WPM' })).toBeDefined();
+    expect(within(table).getAllByRole('rowheader').length).toBeGreaterThan(0);
   });
 
   it('loads another passage, excluding the one just typed (FR-SOLO-4)', async () => {

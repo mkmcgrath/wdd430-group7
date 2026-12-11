@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-// §17.3 critical flow 1: guest solo practice. The WPM chart check joins this test with T-C-1.
+// §17.3 critical flow 1: guest solo practice, including the WPM chart (T-C-1).
 test('guest types a passage and sees the results', async ({ page }) => {
   await page.goto('/practice');
   await expect(page).toHaveTitle('Practice · KeyClashr');
@@ -21,6 +21,14 @@ test('guest types a passage and sees the results', async ({ page }) => {
   await expect(page.getByText('Accuracy', { exact: true })).toBeVisible();
   await expect(page.getByText('100.0%')).toBeVisible();
   await expect(page.getByText('Log in or create an account to save your results.')).toBeVisible();
+
+  // WPM-over-time chart (FR-SOLO-4): Recharts arrives in its own lazy chunk and draws a line.
+  const chart = page.getByRole('figure', { name: 'WPM over time' });
+  await expect(chart.locator('.recharts-line-curve')).toHaveCount(1);
+  await expect(chart.getByText(/^You peaked at \d+ WPM/)).toBeVisible();
+  await chart.getByRole('button', { name: 'View as table' }).click();
+  await expect(chart.getByRole('table', { name: 'WPM over time' })).toBeVisible();
+  await expect(chart.getByRole('columnheader', { name: 'You WPM' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Try another passage' }).click();
   await expect(page.getByLabel('Type the passage')).toBeFocused();

@@ -5,6 +5,7 @@ import { isApiClientError } from '../lib/apiClient';
 import { usePageTitle } from '../lib/usePageTitle';
 import { useSavedRace } from '../features/race/useSavedRace';
 import { formatAccuracy, formatDuration, formatWpm } from '../features/race/seats';
+import { RaceWpmChart } from '../features/race/wpm/RaceWpmChart';
 
 const RESULT_LABEL = {
   WIN: 'Win',
@@ -111,6 +112,13 @@ export default function SavedRacePage() {
           </tbody>
         </table>
       </div>
+
+      <RaceWpmChart
+        series={participants.map((participant) => ({
+          name: participant.displayName,
+          samples: participant.wpmSamples,
+        }))}
+      />
 
       <div className="rounded-lg border border-slate-200 p-5">
         <h2 className="mb-3 text-lg font-semibold text-slate-900">Passage</h2>

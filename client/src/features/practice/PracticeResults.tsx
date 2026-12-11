@@ -4,6 +4,7 @@ import { useEffect, useId, useRef } from 'react';
 import { Link } from 'react-router';
 import { Button, buttonClasses } from '../../components/ui';
 import { formatAccuracy, formatDuration, formatWpm } from '../race/seats';
+import { RaceWpmChart } from '../race/wpm/RaceWpmChart';
 import { apiClient, isApiClientError } from '../../lib/apiClient';
 import { queryKeys } from '../../lib/queryKeys';
 import type { PracticeResult } from './practiceClock';
@@ -82,6 +83,8 @@ export function PracticeResults({
       </dl>
 
       <p className="text-sm text-slate-600">Passage: {passage.source}</p>
+
+      <RaceWpmChart series={[{ name: 'You', samples: result.input.wpmSamples }]} />
 
       {isGuest && (
         <p className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-slate-900">

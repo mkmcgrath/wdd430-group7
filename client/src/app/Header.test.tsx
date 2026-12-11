@@ -118,7 +118,10 @@ describe('Header', () => {
 
     expect(await screen.findByRole('link', { name: 'Log in' })).toBeTruthy();
 
-    expect(screen.getByTestId('location').textContent).toBe('/');
+    // The header updates from the cache before the navigation lands, so wait for the URL too.
+    await waitFor(() => {
+      expect(screen.getByTestId('location').textContent).toBe('/');
+    });
     expect(screen.queryByText('bryson')).toBeNull();
   });
 
