@@ -15,6 +15,8 @@ import { createApiRateLimiter } from './http/middleware/rateLimit.js';
 import { createRequireAuth } from './http/middleware/requireAuth.js';
 import { requireJsonBody } from './http/middleware/requireJson.js';
 import { createClientRouter } from './http/static.js';
+import type { RaceDetailService } from './races/raceDetailService.js';
+import { createRacesRouter } from './http/races.js';
 
 export type AppOptions = {
   logger: Logger;
@@ -33,6 +35,7 @@ export type AppOptions = {
   clientDistDir?: string;
   /** Saves completed solo practice results (T-B-5). */
   practiceResults: PracticeResultService;
+  raceDetails: RaceDetailService;
 };
 
 /** Express app factory (§10). No `listen()` here, so tests can use supertest. */
@@ -43,6 +46,7 @@ export function createApp({
   authService,
   passageService,
   practiceResults,
+  raceDetails,
   resolveSession,
   secureCookies,
   clientDistDir,
@@ -78,6 +82,7 @@ export function createApp({
   api.use(createAuthRouter({ auth: authService, requireAuth, secureCookies }));
   api.use(createPassagesRouter({ passages: passageService }));
   api.use(createPracticeResultsRouter({ practiceResults, requireAuth }));
+  api.use(createRacesRouter({ raceDetails }));
   api.use(apiNotFound);
   app.use('/api/v1', api);
   app.use('/api', apiNotFound);
