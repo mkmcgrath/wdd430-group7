@@ -82,7 +82,10 @@ describe.skipIf(databaseUrl === undefined)('race detail service (real Postgres)'
   });
 
   it('retrieves a saved race with its passage and participants', async () => {
-    const race = await service.getRace(raceIds[0]!);
+    const raceId = raceIds[0];
+    if (!raceId) throw new Error('Race ID was not recorded');
+
+    const race = await service.getRace(raceId);
 
     expect(race).not.toBeNull();
     if (!race) throw new Error('Race was not found');
