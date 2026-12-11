@@ -1,6 +1,6 @@
 import type { RaceDetailDTO } from '@keyclashr/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SavedRacePage from './SavedRacePage';
@@ -101,10 +101,22 @@ describe('SavedRacePage', () => {
     renderSavedRace();
 
     expect(await screen.findByText('Head-to-head race')).toBeTruthy();
-    expect(screen.getByText('Bryson')).toBeTruthy();
+    expect(screen.getByRole('rowheader', { name: 'Bryson' })).toBeTruthy();
     expect(screen.getByRole('row', { name: /Lee.*Guest/ })).toBeTruthy();
     expect(screen.getByText('Win')).toBeTruthy();
     expect(screen.getByText('Loss')).toBeTruthy();
+  });
+
+  it('charts both players’ WPM over time (FR-SAVED-1)', async () => {
+    renderSavedRace();
+
+    const figure = await screen.findByRole('figure', { name: 'WPM over time' });
+    expect(
+      within(figure).getByText(
+        'Bryson peaked at 60 WPM at 1 s and ended at 60 WPM. ' +
+          'Lee peaked at 45 WPM at 1 s and ended at 45 WPM.',
+      ),
+    ).toBeTruthy();
   });
 
   it('displays a solo practice result', async () => {
@@ -113,7 +125,7 @@ describe('SavedRacePage', () => {
     renderSavedRace();
 
     expect(await screen.findByText('Solo practice')).toBeTruthy();
-    expect(screen.getByText('Bryson')).toBeTruthy();
+    expect(screen.getByRole('rowheader', { name: 'Bryson' })).toBeTruthy();
     expect(screen.queryByText('Lee')).toBeNull();
   });
 

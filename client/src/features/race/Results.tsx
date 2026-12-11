@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { Badge, Button, buttonClasses, LiveRegion, type BadgeTone } from '../../components/ui';
 import { CopyInviteLink } from './CopyInviteLink';
 import { findSeat, formatAccuracy, formatDuration, formatWpm, opponentOf } from './seats';
+import { RaceWpmChart } from './wpm/RaceWpmChart';
 
 export type ResultsProps = {
   room: RoomSnapshotOf<'results'>;
@@ -19,10 +20,7 @@ const RESULT_TONE = { WIN: 'success', LOSS: 'neutral', DRAW: 'info' } as const s
 >;
 const STATUS_LABEL = { FINISHED: 'Finished', DNF: 'DNF', FORFEIT: 'Forfeit' } as const;
 
-/**
- * FR-RES-1/3/4/5: the results table, rematch, and a link to the saved race.
- * The WPM-over-time chart (FR-RES-2) is added with `ChartWithTable` in T-C-1.
- */
+/** FR-RES-1 to FR-RES-5: the results table, WPM chart, rematch, and a link to the saved race. */
 export function Results({ room, seatId, online, onRematch, onLeave }: ResultsProps) {
   const { results, rematchRequestedBy } = room;
   const participants = [...results.participants].sort((a, b) => a.place - b.place);
@@ -86,6 +84,13 @@ export function Results({ room, seatId, online, onRematch, onLeave }: ResultsPro
         </table>
       </div>
       <p className="text-sm text-slate-600">Passage: {room.passage.source}</p>
+
+      <RaceWpmChart
+        series={participants.map((p) => ({
+          name: p.seatId === seatId ? `${p.displayName} (you)` : p.displayName,
+          samples: p.wpmSamples,
+        }))}
+      />
 
       <LiveRegion>
         {opponentPresent && opponentRequested && !iRequested && (
