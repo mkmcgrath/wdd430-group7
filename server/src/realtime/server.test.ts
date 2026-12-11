@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { z } from 'zod';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -5,6 +6,8 @@ import { io as connectSocket, type Socket } from 'socket.io-client';
 import {
   DEFAULT_RACE_TIMINGS,
   MAX_ROOMS,
+  SESSION_COOKIE_NAME,
+  progressBroadcastSchema,
   roomSnapshotSchema,
   joinedRoomSchema,
   type ClientToServerEvents,
@@ -15,6 +18,11 @@ import {
 } from '@keyclashr/shared';
 import { createRealtimeServer, sameOrigin, type RealtimeOptions } from './server.js';
 import { generateRoomCode, matchesSeatToken } from './RoomManager.js';
+import { createPassageSelector } from './passages.js';
+import { hashSessionToken } from '../auth/authService.js';
+import { createSessionResolver } from '../auth/session.js';
+import { createPrisma } from '../db/prisma.js';
+import { createRaceService } from '../races/raceService.js';
 import { silentLogger } from '../test/helpers.js';
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -957,6 +965,212 @@ describe('T-B-6 duel persistence hook', () => {
     expect(pending).toHaveBeenCalledTimes(1);
     expect(later).toEqual([]);
   });
+});
+
+describe('T-A-8 realtime integration', () => {
+  it('broadcasts grace expiry during a race without another client command', async () => {
+    const disconnectGraceMs = 100;
+    const { connect } = await setup({
+      timings: { ...DEFAULT_RACE_TIMINGS, countdownMs: 50, disconnectGraceMs },
+    });
+    const a = await connect();
+    const b = await connect();
+    const created = await create(a);
+    await join(b, created.room.code);
+    const started = state(b, (room) => room.phase === 'racing');
+    a.emit('player:ready', { ready: true });
+    b.emit('player:ready', { ready: true });
+    await started;
+
+    const disconnected = state(
+      b,
+      (room) =>
+        room.phase === 'racing' &&
+        room.seats.some((seat) => seat.seatId === 'A' && seat.connection === 'disconnected'),
+    );
+    const forfeited = state(
+      b,
+      (room) => room.phase === 'racing' && room.seats.every((seat) => seat.seatId !== 'A'),
+    );
+    const updates = Promise.all([disconnected, forfeited]);
+    a.disconnect();
+    const [offline, expired] = await updates;
+    expect(offline.seats.find((seat) => seat.seatId === 'A')?.graceEndsAt).toBe(
+      offline.serverNow + disconnectGraceMs,
+    );
+    expect(expired.seats.map((seat) => seat.seatId)).toEqual(['B']);
+  });
+
+  it('broadcasts time cap results to both clients without a progress packet', async () => {
+    const raceTimeCapMs = 150;
+    const { connect } = await setup({
+      timings: { ...DEFAULT_RACE_TIMINGS, countdownMs: 50, raceTimeCapMs },
+    });
+    const a = await connect();
+    const b = await connect();
+    const created = await create(a);
+    await join(b, created.room.code);
+    const results = Promise.all([
+      state(a, (room) => room.phase === 'results'),
+      state(b, (room) => room.phase === 'results'),
+    ]);
+    a.emit('player:ready', { ready: true });
+    b.emit('player:ready', { ready: true });
+    const [resultA, resultB] = await results;
+    expect(resultA).toMatchObject({
+      results: {
+        raceId: null,
+        participants: [
+          { seatId: 'A', status: 'DNF', result: 'DRAW', durationMs: raceTimeCapMs },
+          { seatId: 'B', status: 'DNF', result: 'DRAW', durationMs: raceTimeCapMs },
+        ],
+      },
+    });
+    if (resultA.phase !== 'results') throw new Error('Expected race results');
+    expect(resultB).toMatchObject({ phase: 'results', results: resultA.results });
+  });
+
+  it.skipIf(!process.env.DATABASE_URL)(
+    'authenticates a registered racer, relays progress, and saves the duel in Postgres',
+    async () => {
+      const prisma = createPrisma(process.env.DATABASE_URL ?? '');
+      const username = `socket_${randomBytes(5).toString('hex')}`;
+      const writes: Promise<string>[] = [];
+      let close: (() => Promise<void>) | undefined;
+      try {
+        const token = randomBytes(32).toString('base64url');
+        const user = await prisma.user.create({
+          data: {
+            username,
+            usernameNormalized: username,
+            email: `${username}@example.test`,
+            passwordHash: 'unused',
+            sessions: {
+              create: {
+                tokenHash: hashSessionToken(token),
+                expiresAt: new Date(Date.now() + 60_000),
+              },
+            },
+          },
+        });
+        let now = Date.now();
+        const service = createRaceService(prisma);
+        const server = await setup({
+          now: () => now,
+          resolveSession: createSessionResolver(prisma),
+          selectPassage: createPassageSelector(prisma),
+          onCompleted: (duel) => {
+            const pending = service.saveDuel(duel);
+            writes.push(pending);
+            return pending;
+          },
+        });
+        close = server.close;
+        const a = await server.connect({ Cookie: `${SESSION_COOKIE_NAME}=${token}` });
+        const b = await server.connect();
+        const created = data(await a.timeout(1500).emitWithAck('room:create', {}));
+        expect(created.room.seats[0]).toMatchObject({ displayName: username, isGuest: false });
+        await join(b, created.room.code);
+        const counting = state(b, (room) => room.phase === 'countdown');
+        a.emit('player:ready', { ready: true });
+        b.emit('player:ready', { ready: true });
+        const countdown = await counting;
+        if (countdown.phase !== 'countdown') throw new Error('Expected countdown');
+        const { startsAt, passage: selected } = countdown;
+
+        // Advance server time to allow plausible progress for any seeded passage.
+        now = startsAt + 20_000;
+        const racing = state(b, (room) => room.phase === 'racing');
+        const relay = new Promise<unknown>((resolve, reject) => {
+          const onProgress = (payload: unknown) => {
+            clearTimeout(timeout);
+            resolve(payload);
+          };
+          const timeout = setTimeout(() => {
+            b.off('race:progress', onProgress);
+            reject(new Error('Timed out waiting for race progress'));
+          }, 2000);
+          b.once('race:progress', onProgress);
+        });
+        const liveUpdates = Promise.all([racing, relay]);
+        a.emit('race:progress', { position: 25, totalKeystrokes: 28, errorKeystrokes: 3 });
+        const [startedRoom, relayedProgress] = await liveUpdates;
+        expect(startedRoom).toMatchObject({ startedAt: startsAt });
+        expect(progressBroadcastSchema.parse(relayedProgress)).toEqual({
+          seatId: 'A',
+          position: 25,
+          wpm: 15,
+          finished: false,
+        });
+
+        const saved = (room: RoomSnapshot) =>
+          room.phase === 'results' && room.results.raceId !== null;
+        const firstFinish = state(
+          b,
+          (room) => room.phase === 'racing' && room.progress.A?.finished === true,
+        );
+        const { charCount } = selected;
+        now = startsAt + 30_000;
+        a.emit('race:progress', {
+          position: charCount,
+          totalKeystrokes: charCount + 3,
+          errorKeystrokes: 3,
+        });
+        await firstFinish;
+        const savedResults = Promise.all([state(a, saved), state(b, saved)]);
+        now = startsAt + 40_000;
+        b.emit('race:progress', {
+          position: charCount,
+          totalKeystrokes: charCount,
+          errorKeystrokes: 0,
+        });
+        const [resultA, resultB] = await savedResults;
+        if (resultA.phase !== 'results' || !resultA.results.raceId)
+          throw new Error('Expected saved race');
+        expect(resultB).toMatchObject({ phase: 'results', results: resultA.results });
+        const row = await prisma.race.findUniqueOrThrow({
+          where: { id: resultA.results.raceId },
+          include: { participants: { orderBy: { place: 'asc' } } },
+        });
+        expect(row).toMatchObject({
+          mode: 'DUEL',
+          passageId: selected.id,
+          startedAt: new Date(startsAt),
+          endedAt: new Date(startsAt + 40_000),
+          participants: [
+            {
+              userId: user.id,
+              place: 1,
+              status: 'FINISHED',
+              result: 'WIN',
+              totalKeystrokes: charCount + 3,
+              errorKeystrokes: 3,
+            },
+            {
+              userId: null,
+              place: 2,
+              status: 'FINISHED',
+              result: 'LOSS',
+              totalKeystrokes: charCount,
+              errorKeystrokes: 0,
+            },
+          ],
+        });
+      } finally {
+        try {
+          // Stop new writes and drain any already started before deleting fixtures.
+          await close?.();
+          await Promise.allSettled(writes);
+          await prisma.race.deleteMany({
+            where: { participants: { some: { user: { username } } } },
+          });
+          await prisma.user.deleteMany({ where: { username } });
+        } finally {
+          await prisma.$disconnect();
+        }
+      }
+    },
+  );
 });
 
 describe('room secrets and origin policy', () => {

@@ -130,9 +130,12 @@ npm test -- --project server server/src/realtime/server.test.ts server/src/auth/
 ```
 
 The realtime tests use real Socket.IO clients and an ephemeral localhost port.
-They cover both transports, auth, validation, capacity and rate limits, countdown
-cancellation, expiration, seat-token ownership, delayed passage lookups and
-shutdown. Session tests mock only the database interface.
+They cover room entry, progress relay, countdowns, seat reclaim, forfeit,
+abandonment and rematch. Separate timer tests wait for grace expiry and the race cap
+without sending another socket command. The saved duel test uses a real session
+cookie and checks the same race ID on both clients and the two participant rows
+in Postgres. It requires a migrated, seeded test database via `DATABASE_URL`
+and is skipped when that variable is unset.
 
 Implementation references: [Socket.IO server API](https://socket.io/docs/v4/server-api/),
 [typed contracts](https://socket.io/docs/v4/typescript/), and
