@@ -7,10 +7,15 @@ import { afterEach, vi } from 'vitest';
 configure({ asyncUtilTimeout: 3000 });
 
 // Recharts is heavy to load in every worker, and page tests check the chart's summary and
-// table (`ChartWithTable`), not the SVG. Stub the drawing everywhere; `RaceWpmChart.test.tsx`
-// calls `vi.unmock` to test the real Recharts chart.
+// table (`ChartWithTable`), not the SVG. Stub the drawings everywhere; `RaceWpmChart.test.tsx`
+// and `StatsCharts.test.tsx` call `vi.unmock` to test the real Recharts charts.
 vi.mock('../features/race/wpm/WpmLineChart', () => ({
   default: () => createElement('div', { 'data-testid': 'wpm-line-chart-stub' }),
+}));
+vi.mock('../features/stats/StatsChartsImpl', () => ({
+  WpmTrendLines: () => createElement('div', { 'data-testid': 'wpm-trend-stub' }),
+  AccuracyLine: () => createElement('div', { 'data-testid': 'accuracy-stub' }),
+  OutcomeBars: () => createElement('div', { 'data-testid': 'outcome-stub' }),
 }));
 
 // Vitest globals are off, so Testing Library can't register its own cleanup.
