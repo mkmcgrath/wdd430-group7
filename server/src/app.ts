@@ -17,6 +17,8 @@ import { requireJsonBody } from './http/middleware/requireJson.js';
 import { createClientRouter } from './http/static.js';
 import type { RaceDetailService } from './races/raceDetailService.js';
 import { createRacesRouter } from './http/races.js';
+import { createMeRouter } from './http/me.js';
+import type { StatsService } from './stats/statsService.js';
 
 export type AppOptions = {
   logger: Logger;
@@ -36,6 +38,8 @@ export type AppOptions = {
   /** Saves completed solo practice results (T-B-5). */
   practiceResults: PracticeResultService;
   raceDetails: RaceDetailService;
+  /** History and stats for the logged-in user (T-C-2). */
+  stats: StatsService;
 };
 
 /** Express app factory (§10). No `listen()` here, so tests can use supertest. */
@@ -47,6 +51,7 @@ export function createApp({
   passageService,
   practiceResults,
   raceDetails,
+  stats,
   resolveSession,
   secureCookies,
   clientDistDir,
@@ -83,6 +88,7 @@ export function createApp({
   api.use(createPassagesRouter({ passages: passageService }));
   api.use(createPracticeResultsRouter({ practiceResults, requireAuth }));
   api.use(createRacesRouter({ raceDetails }));
+  api.use(createMeRouter({ stats, requireAuth }));
   api.use(apiNotFound);
   app.use('/api/v1', api);
   app.use('/api', apiNotFound);

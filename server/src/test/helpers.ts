@@ -5,6 +5,7 @@ import type { PassageService } from '../passages/passageService.js';
 import { createLogger } from '../logger.js';
 import type { PracticeResultService } from '../races/practiceResultService.js';
 import type { RaceDetailService } from '../races/raceDetailService.js';
+import type { StatsService } from '../stats/statsService.js';
 
 export const silentLogger = createLogger('silent');
 
@@ -34,6 +35,12 @@ export const unusedPracticeResultService: PracticeResultService = {
   savePracticeResult: notConfigured,
 };
 
+/** For tests that don't exercise history or stats. Every call fails (→ 500) so misuse is obvious. */
+export const unusedStatsService: StatsService = {
+  getStats: () => Promise.reject(new Error('stats not configured in this test')),
+  getHistory: () => Promise.reject(new Error('stats not configured in this test')),
+};
+
 /** App with test defaults; override any option per test. Defaults to "nobody is logged in". */
 export const createTestApp = (overrides: Partial<AppOptions> = {}): Express =>
   createApp({
@@ -44,6 +51,7 @@ export const createTestApp = (overrides: Partial<AppOptions> = {}): Express =>
     passageService: unusedPassageService,
     practiceResults: unusedPracticeResultService,
     raceDetails: unusedRaceDetailService,
+    stats: unusedStatsService,
     resolveSession: () => Promise.resolve(null),
     secureCookies: false,
     ...overrides,
