@@ -14,6 +14,7 @@ import { createLogger } from './logger.js';
 import { registerGracefulShutdown } from './shutdown.js';
 import { createPracticeResultService } from './races/practiceResultService.js';
 import { createRaceDetailService } from './races/raceDetailService.js';
+import { createStatsService } from './stats/statsService.js';
 
 function readEnvOrExit(): Env {
   try {
@@ -47,6 +48,7 @@ const app = createApp({
   passageService: createPassageService(prisma),
   practiceResults: createPracticeResultService(prisma),
   raceDetails: createRaceDetailService(prisma),
+  stats: createStatsService(prisma),
   resolveSession,
   secureCookies: env.NODE_ENV === 'production',
   ...(hasClientBuild ? { clientDistDir } : {}),
