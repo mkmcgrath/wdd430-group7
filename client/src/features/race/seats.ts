@@ -8,11 +8,5 @@ export const findSeat = (room: RoomSnapshot, seatId: SeatId): SeatView | undefin
 /** The invite link for a room (FR-ROOM-4), on whatever origin the app is served from. */
 export const inviteUrl = (code: string): string => `${window.location.origin}/r/${code}`;
 
-/** WPM is stored as a float and shown as an integer (§7.2). */
-export const formatWpm = (wpm: number): string => String(Math.round(wpm));
-
-/** Accuracy is stored 0–1 and shown as a percentage with 1 decimal (§7.2). */
-export const formatAccuracy = (accuracy: number): string => `${(accuracy * 100).toFixed(1)}%`;
-
-/** Race time in seconds with 1 decimal (FR-RES-1). */
-export const formatDuration = (durationMs: number): string => `${(durationMs / 1000).toFixed(1)} s`;
+// Shared with practice, saved races and stats; kept here so existing imports still work.
+export { formatAccuracy, formatDuration, formatWpm } from '../../lib/format';

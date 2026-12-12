@@ -45,7 +45,8 @@ export default function WpmLineChart({ rows, series, height }: WpmLineChartProps
         labelFormatter={(t) => (typeof t === 'number' ? formatSeconds(t) : '')}
         formatter={(value) => `${formatWpmTick(value)} WPM`}
       />
-      <Legend iconType="plainline" />
+      {/* Keep the series order (winner first), matching the table columns. */}
+      <Legend iconType="plainline" itemSorter={null} />
       {series.map(({ name }, index) => {
         const { stroke, strokeDasharray } = styleForSeries(index);
         return (
