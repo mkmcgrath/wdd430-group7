@@ -17,10 +17,12 @@ export function Layout() {
         Skip to main content
       </a>
       <Header />
+      {/* At least a screen tall, so the footer starts below the fold and content loading in
+          can't push it down in view (NFR-PERF-2, CLS). */}
       <main
         id="main"
         tabIndex={-1}
-        className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 focus:outline-none"
+        className="mx-auto min-h-dvh w-full max-w-5xl flex-1 px-4 py-8 focus:outline-none"
       >
         {/* Keyed by path: a crash on one page is cleared by navigating to another (FR-UI-2). */}
         <ErrorBoundary key={pathname}>

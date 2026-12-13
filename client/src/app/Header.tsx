@@ -68,40 +68,41 @@ export function Header() {
           )}
         </ul>
 
-        {!isPending && (
-          <ul className="flex items-center gap-3">
-            {user ? (
-              <>
-                <li className="text-sm font-medium text-slate-700">{user.username}</li>
-                <li>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={logoutMutation.isPending}
-                    onClick={() => {
-                      logoutMutation.mutate();
-                    }}
-                  >
-                    {logoutMutation.isPending ? 'Logging out...' : 'Log out'}
-                  </Button>
-                </li>
-              </>
-            ) : (
-              <>
-                <li>
-                  <NavLink to="/login" className={navLinkClasses}>
-                    Log in
-                  </NavLink>
-                </li>
-                <li>
-                  <Link to="/register" className={buttonClasses({ size: 'sm' })}>
-                    Sign up
-                  </Link>
-                </li>
-              </>
-            )}
-          </ul>
-        )}
+        {/* Always rendered with its height reserved, and on its own row on small screens, so the
+            header is the same height while the session loads, for guests and when logged in
+            (NFR-PERF-2: no layout shift when the username appears). */}
+        <ul className="flex min-h-9 w-full items-center gap-3 sm:w-auto">
+          {isPending ? null : user ? (
+            <>
+              <li className="text-sm font-medium text-slate-700">{user.username}</li>
+              <li>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={logoutMutation.isPending}
+                  onClick={() => {
+                    logoutMutation.mutate();
+                  }}
+                >
+                  {logoutMutation.isPending ? 'Logging out...' : 'Log out'}
+                </Button>
+              </li>
+            </>
+          ) : (
+            <>
+              <li>
+                <NavLink to="/login" className={navLinkClasses}>
+                  Log in
+                </NavLink>
+              </li>
+              <li>
+                <Link to="/register" className={buttonClasses({ size: 'sm' })}>
+                  Sign up
+                </Link>
+              </li>
+            </>
+          )}
+        </ul>
       </nav>
 
       {logoutError && (
