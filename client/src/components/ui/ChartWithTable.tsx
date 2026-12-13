@@ -1,6 +1,8 @@
 import { useId, useState, type ReactNode } from 'react';
 import { cx } from '../../lib/cx';
 import { Button } from './Button';
+import { Skeleton } from './Skeleton';
+import { useInViewport } from './useInViewport';
 
 export type ChartColumn<T> = {
   header: string;
@@ -79,14 +81,25 @@ export function ChartWithTable<T>({
             {showTable ? (
               <DataTable caption={caption} data={data} columns={columns} rowKey={rowKey} />
             ) : (
-              <div aria-hidden="true" data-testid="chart-area" style={{ height }}>
-                {renderChart(data)}
-              </div>
+              <ChartArea height={height}>{() => renderChart(data)}</ChartArea>
             )}
           </div>
         </>
       )}
     </figure>
+  );
+}
+
+/**
+ * The fixed-height chart box (NFR-PERF-2). The chart is only drawn once part of the box is on
+ * screen; until then a skeleton holds its place.
+ */
+function ChartArea({ height, children }: { height: number; children: () => ReactNode }) {
+  const { ref, seen } = useInViewport<HTMLDivElement>();
+  return (
+    <div ref={ref} aria-hidden="true" data-testid="chart-area" style={{ height }}>
+      {seen ? children() : <Skeleton className="h-full w-full" />}
+    </div>
   );
 }
 

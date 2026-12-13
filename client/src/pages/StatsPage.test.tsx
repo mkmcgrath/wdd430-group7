@@ -1,8 +1,9 @@
 import type { Paginated, RaceHistoryItemDTO, StatsDTO } from '@keyclashr/shared';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createQueryClient } from '../app/queryClient';
 import StatsPage from './StatsPage';
 
 const STATS: StatsDTO = {
@@ -124,7 +125,11 @@ function Location() {
 }
 
 function renderStats(path = '/stats') {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // The app's client (30 s staleTime), so cached queries behave as in the app; no retries.
+  const queryClient = createQueryClient();
+  queryClient.setDefaultOptions({
+    queries: { ...queryClient.getDefaultOptions().queries, retry: false },
+  });
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
@@ -300,7 +305,23 @@ describe('StatsPage', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Your stats' })).toBeDefined();
     expect(screen.getByText('Loading your stats')).toBeDefined();
-    expect(screen.getByText('Loading race history')).toBeDefined();
+    // History waits for the overview so it doesn't jump when the skeleton is replaced.
+    expect(screen.queryByRole('heading', { name: 'Race history' })).toBeNull();
+    // ...but both requests have already started.
+    expect(requested('/me/stats')).toHaveLength(1);
+    expect(requested('/me/races')).toHaveLength(1);
+  });
+
+  it('shows the history loading state if it is slower than the overview', async () => {
+    fetchMock.mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : '';
+      return url.startsWith('/api/v1/me/stats')
+        ? Promise.resolve(json(STATS))
+        : new Promise<Response>(() => undefined);
+    });
+    renderStats();
+
+    expect(await screen.findByText('Loading race history')).toBeDefined();
   });
 
   it('shows an error with Retry when stats fail, and recovers (FR-UI-1)', async () => {

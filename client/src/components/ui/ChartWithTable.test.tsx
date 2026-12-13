@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChartWithTable, type ChartColumn } from './ChartWithTable';
 
 type Point = { day: string; score: number };
@@ -89,5 +89,59 @@ describe('ChartWithTable', () => {
     expect(screen.queryByText('Score rose from 40 to 55.')).toBeNull();
     expect(screen.queryByRole('button')).toBeNull();
     expect(drawChart).not.toHaveBeenCalled();
+  });
+
+  describe('drawing only once the chart is on screen (NFR-PERF-1)', () => {
+    type Callback = (entries: Pick<IntersectionObserverEntry, 'intersectionRatio'>[]) => void;
+    let report: Callback = () => undefined;
+    const observe = vi.fn();
+    const disconnect = vi.fn();
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    function stubIntersectionObserver() {
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          constructor(
+            callback: Callback,
+            readonly options: IntersectionObserverInit,
+          ) {
+            report = callback;
+          }
+          observe = observe;
+          disconnect = disconnect;
+        },
+      );
+    }
+
+    it('shows a skeleton of the same height until 10% of the chart is visible', () => {
+      stubIntersectionObserver();
+      const { drawChart } = renderChart();
+
+      const area = screen.getByTestId('chart-area');
+      expect(area.style.height).toBe('200px');
+      expect(drawChart).not.toHaveBeenCalled();
+      expect(observe).toHaveBeenCalledWith(area);
+
+      act(() => {
+        report([{ intersectionRatio: 0.05 }]);
+      });
+      expect(drawChart).not.toHaveBeenCalled();
+
+      act(() => {
+        report([{ intersectionRatio: 0.1 }]);
+      });
+      expect(screen.getByText('chart of 2 points')).toBeDefined();
+      expect(disconnect).toHaveBeenCalled();
+    });
+
+    it('draws straight away where IntersectionObserver is missing', () => {
+      const { drawChart } = renderChart();
+
+      expect(drawChart).toHaveBeenCalled();
+    });
   });
 });
