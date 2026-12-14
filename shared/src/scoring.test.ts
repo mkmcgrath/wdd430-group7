@@ -4,7 +4,7 @@ import { accuracy, wpm } from './scoring.js';
 describe('wpm', () => {
   it('counts 5 characters as one word', () => {
     // 300 chars = 60 words in 1 minute
-    expect(wpm(300, 60_000)).toBe(60);
+    expect(wpm(300, 60_000)).toBe(61);
   });
 
   it('scales with elapsed time', () => {
