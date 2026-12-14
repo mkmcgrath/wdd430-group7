@@ -1,36 +1,136 @@
 # Local setup
 
-> **Status:** scaffold, database and client skeleton (T-F-1, T-F-4, T-F-5). The full step-by-step
-> guide for Windows, macOS and Linux, including troubleshooting, is part of T-C-6.
+Get KeyClashr running on your own machine: about 10 minutes on a fresh machine, most of it
+downloads. Works on **Windows, macOS and Linux**. If you only want to try the app, use the live
+site instead: https://keyclashr.onrender.com.
 
-## Prerequisites
+- [1. Install the prerequisites](#1-install-the-prerequisites)
+- [2. Get the code and install](#2-get-the-code-and-install)
+- [3. Configure and start the database](#3-configure-and-start-the-database)
+- [4. Run the app](#4-run-the-app)
+- [5. Check that everything works](#5-check-that-everything-works)
+- [Environment variables](#environment-variables)
+- [Troubleshooting](#troubleshooting)
+- Reference: [Client](#client) · [Database](#database) · [Scripts](#scripts) · [E2E tests](#e2e-tests) · [Pinned versions](#pinned-versions)
 
-- **Node.js 22** (see `.nvmrc`). With nvm: `nvm install && nvm use`.
-- npm (bundled with Node).
-- **Docker** with Compose, for the local Postgres. Alternative: a free personal Neon database
-  (paste its pooled URL into `DATABASE_URL` and its direct URL into `DIRECT_URL` in `.env`).
+## 1. Install the prerequisites
 
-## Quick start (what works today)
+You need **Git**, **Node.js 22** (22.22 or newer, with npm) and **Docker** (for a local Postgres).
+No Docker? See [Option B](#option-b-a-free-neon-database-no-docker) below.
+
+|             | Windows 10/11                                                                                                                                                                    | macOS                                                                                                               | Linux                                                                                                                               |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| **Git**     | [git-scm.com](https://git-scm.com/download/win) (defaults are fine)                                                                                                              | `xcode-select --install`, or `brew install git`                                                                     | `sudo apt install git` / `sudo dnf install git` / `sudo pacman -S git`                                                              |
+| **Node 22** | [nvm-windows](https://github.com/coreybutler/nvm-windows/releases), then `nvm install 22` and `nvm use 22`. Or the Node 22 LTS installer from [nodejs.org](https://nodejs.org/). | [nvm](https://github.com/nvm-sh/nvm), then `nvm install` in the repo. Or `brew install node@22`.                    | [nvm](https://github.com/nvm-sh/nvm), then `nvm install` in the repo                                                                |
+| **Docker**  | [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) (WSL 2 backend). Start it once and wait until it says "running".                                | [Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-install/) (or OrbStack / Colima). Start it once. | [Docker Engine + Compose plugin](https://docs.docker.com/engine/install/). Add yourself to the `docker` group or use `sudo docker`. |
+
+Check them in a new terminal:
 
 ```sh
-nvm use
-npm install               # also generates the Prisma client
-cp .env.example .env
-docker compose up -d db   # Postgres 16 on localhost:5432
-npm run db:deploy         # apply migrations
-npm run db:seed           # load the passages (safe to re-run)
+git --version
+node --version            # v22.22.0 or newer
+npm --version
+docker compose version    # Docker Compose v2
+```
+
+**Windows notes:** use **PowerShell** (or Git Bash) for the commands below. Before cloning, run
+`git config --global core.autocrlf input` so files keep LF line endings (otherwise
+`npm run format:check` and lint flag every file).
+
+## 2. Get the code and install
+
+```sh
+git clone https://github.com/mkmcgrath/wdd430-group7.git
+cd wdd430-group7
+nvm use                   # macOS/Linux: picks Node 22 from .nvmrc (Windows: nvm use 22)
+npm install               # all workspaces; also generates the Prisma client
+```
+
+## 3. Configure and start the database
+
+### Option A: Docker (recommended)
+
+```sh
+cp .env.example .env      # Windows cmd.exe: copy .env.example .env
+docker compose up -d db   # Postgres 16 on localhost:5432, data kept in a Docker volume
+npm run db:deploy         # create the tables (apply the committed migrations)
+npm run db:seed           # load the 74 typing passages (safe to re-run)
+```
+
+The defaults in `.env.example` already match the Docker database, so there's nothing to edit.
+
+### Option B: a free Neon database (no Docker)
+
+1. Create a free project at [neon.tech](https://neon.tech) (Postgres 16).
+2. `cp .env.example .env`, then in `.env` set:
+   - `DATABASE_URL` to the **pooled** connection string (host contains `-pooler`),
+   - `DIRECT_URL` to the **direct** connection string (no `-pooler`).
+     Keep `?sslmode=require` on both.
+3. `npm run db:deploy` and `npm run db:seed`.
+
+## 4. Run the app
+
+```sh
 npm run dev               # client on http://localhost:5173, API server on :3000
 ```
 
-Open http://localhost:5173. Vite serves the React client with hot reload and proxies `/api` and
-`/socket.io` to the Express server on port 3000, so the browser only ever talks to one origin
-(same as production).
+Open **http://localhost:5173**. Vite serves the React client with hot reload and proxies `/api`
+and `/socket.io` to the Express server on port 3000, so the browser only ever talks to one origin
+(same as production). Stop both with **Ctrl+C**.
 
-Check the API: `curl http://localhost:5173/api/v1/health` (or port 3000 directly) →
-`{"status":"ok"}`. With the database stopped it returns 503.
+**Race against yourself:** open http://localhost:5173 in a normal window and in a private/incognito
+window (separate cookies), create a race in one and paste the invite link into the other. Two tabs
+in the same window also work as two guests, since seat tokens are per tab.
 
-To try the production build locally: `npm run build`, then `npm run start:prod`, and open
+**Production build locally:** `npm run build`, then `npm run start:prod`, and open
 http://localhost:3000. Express serves `client/dist` with the SPA fallback.
+
+## 5. Check that everything works
+
+```sh
+curl http://localhost:5173/api/v1/health    # → {"status":"ok"}  (503 if the DB is down)
+npm run lint
+npm run typecheck
+npm run test              # Vitest: unit + integration (integration needs the DB from step 3)
+```
+
+All four should pass. For the Playwright end-to-end tests see [E2E tests](#e2e-tests).
+
+## Environment variables
+
+Set in `.env` at the repo root (copied from `.env.example`; git-ignored). The server validates
+them at startup and lists any missing or invalid ones by name.
+
+| Name                   | Required | Local value                                               | Purpose                                                                                                |
+| ---------------------- | -------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `NODE_ENV`             | yes      | `development`                                             | `development`, `test` or `production`. Production turns on `Secure` cookies and trusts Render's proxy. |
+| `PORT`                 | no       | `3000`                                                    | Server port. **Keep 3000 in development**: the Vite proxy points there. Render sets it in production.  |
+| `DATABASE_URL`         | yes      | `postgresql://postgres:postgres@localhost:5432/keyclashr` | Connection the app uses at runtime (the **pooled** URL on Neon)                                        |
+| `DIRECT_URL`           | yes      | same as `DATABASE_URL`                                    | Used by Prisma migrate and seed (the **direct**, non-pooled URL on Neon)                               |
+| `LOG_LEVEL`            | no       | `info`                                                    | pino level: `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`                               |
+| `RACE_COUNTDOWN_MS`    | no       | `3000`                                                    | Countdown length. Test override only.                                                                  |
+| `RACE_TIME_CAP_MS`     | no       | `180000`                                                  | Race time cap. Test override only.                                                                     |
+| `DISCONNECT_GRACE_MS`  | no       | `15000`                                                   | How long a dropped player keeps their seat. Test override only.                                        |
+| `ROOM_IDLE_TIMEOUT_MS` | no       | `600000`                                                  | Idle room lifetime. Test override only.                                                                |
+
+There are **no secrets to generate**: session tokens are random and stored only as hashes, so
+there's no signing key. Production values are in [`deployment.md`](deployment.md#environment-variables).
+
+## Troubleshooting
+
+| Symptom                                                                                      | Cause and fix                                                                                                                                                                                                                                                                                                                           |
+| -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Cannot connect to the Docker daemon` / `error during connect` / `docker: command not found` | **Docker isn't running.** Start Docker Desktop (Windows/macOS) and wait until it's ready, or `sudo systemctl start docker` (Linux). On Linux, `permission denied … docker.sock` means you're not in the `docker` group: `sudo usermod -aG docker $USER`, then log out and back in.                                                      |
+| `Bind for 0.0.0.0:5432 failed: port is already allocated`                                    | **Port 5432 is in use**, usually by a Postgres installed on the machine. Stop it (Windows: Services → postgresql → Stop; macOS: `brew services stop postgresql`; Linux: `sudo systemctl stop postgresql`), or change the left side of `ports` in `docker-compose.yml` to `'5433:5432'` and use `localhost:5433` in both URLs in `.env`. |
+| `Port 5173 is in use` or `EADDRINUSE … :3000`                                                | **Port in use**, often an old `npm run dev` still running. Close it, or find the process: macOS/Linux `lsof -i :3000`, Windows `netstat -ano \| findstr :3000` then `taskkill /PID <pid> /F`. Both ports are fixed (the Vite proxy expects 3000).                                                                                       |
+| `Cannot find module '…/generated/prisma/…'` or `@prisma/client did not initialize yet`       | **Prisma client not generated** (e.g. `npm install` ran with `--ignore-scripts`, or the schema changed). Run `npm run db:generate -w @keyclashr/server`.                                                                                                                                                                                |
+| `Invalid environment configuration: DATABASE_URL is required`                                | No `.env` file, or a variable is missing. `cp .env.example .env` in the **repo root** (not in `server/`).                                                                                                                                                                                                                               |
+| `P1001: Can't reach database server at localhost:5432`                                       | Postgres isn't up yet. `docker compose ps` should show `db` as `healthy`; wait a few seconds after `up -d` and retry.                                                                                                                                                                                                                   |
+| `The table public.Passage does not exist` / health returns 503                               | Migrations weren't applied. Run `npm run db:deploy`, then `npm run db:seed`.                                                                                                                                                                                                                                                            |
+| Practice says no passages / 404 from `/passages/random`                                      | The database is empty. `npm run db:seed`.                                                                                                                                                                                                                                                                                               |
+| `EBADENGINE` warnings or React Router errors on install                                      | Node is too old. `node --version` must be 22.22 or newer: `nvm install 22 && nvm use 22`.                                                                                                                                                                                                                                               |
+| Integration tests are skipped                                                                | No `.env`/`DATABASE_URL`. They need the database from step 3.                                                                                                                                                                                                                                                                           |
+| Want a clean slate                                                                           | `docker compose down -v` (deletes local data), then repeat step 3.                                                                                                                                                                                                                                                                      |
 
 ## Client
 
