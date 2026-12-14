@@ -22,8 +22,12 @@ interface PlayerFixtures {
   newPlayer: () => Promise<Page>;
 }
 
-async function openPlayer(browser: Browser, contexts: BrowserContext[]): Promise<Page> {
-  const context = await browser.newContext();
+async function openPlayer(
+  browser: Browser,
+  contexts: BrowserContext[],
+  baseURL: string | undefined,
+): Promise<Page> {
+  const context = await browser.newContext({ baseURL });
   contexts.push(context);
   return context.newPage();
 }
@@ -36,14 +40,14 @@ export const test = base.extend<PlayerFixtures & { playerContexts: BrowserContex
     await use(contexts);
     await Promise.all(contexts.map((context) => context.close()));
   },
-  playerA: async ({ browser, playerContexts }, use) => {
-    await use(await openPlayer(browser, playerContexts));
+  playerA: async ({ browser, playerContexts, baseURL }, use) => {
+    await use(await openPlayer(browser, playerContexts, baseURL));
   },
-  playerB: async ({ browser, playerContexts }, use) => {
-    await use(await openPlayer(browser, playerContexts));
+  playerB: async ({ browser, playerContexts, baseURL }, use) => {
+    await use(await openPlayer(browser, playerContexts, baseURL));
   },
-  newPlayer: async ({ browser, playerContexts }, use) => {
-    await use(() => openPlayer(browser, playerContexts));
+  newPlayer: async ({ browser, playerContexts, baseURL }, use) => {
+    await use(() => openPlayer(browser, playerContexts, baseURL));
   },
 });
 
