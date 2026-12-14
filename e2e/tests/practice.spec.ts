@@ -15,7 +15,8 @@ test('guest types a passage and sees the results', async ({ page }) => {
 
   await expect(page.getByText('The timer starts when you type the first character.')).toBeVisible();
   // Word at a time (§7.1): a space commits each word; the last word completes the passage.
-  await page.keyboard.type(passage, { delay: 5 });
+  // Allow a periodic WPM sample before the final sample so the chart has a line to draw.
+  await page.keyboard.type(passage, { delay: 15 });
 
   await expect(page.getByRole('heading', { level: 2, name: 'Finished!' })).toBeFocused();
   await expect(page.getByText('Accuracy', { exact: true })).toBeVisible();

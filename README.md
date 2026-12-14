@@ -52,16 +52,16 @@ How it fits together: [`docs/system.md`](docs/system.md).
 
 ## Quick start
 
-Needs **Node 22.22+**, **npm** and **Docker**. Full step-by-step instructions for Windows, macOS
-and Linux, plus troubleshooting, are in [`docs/setup.md`](docs/setup.md).
+Needs **Node 22** (at least 22.22.0 within the 22.x release line), **npm** and **Docker with Compose v2**.
+See [`docs/setup.md`](docs/setup.md) for Node installation, the hosted database option, and troubleshooting.
 
 ```sh
 git clone https://github.com/mkmcgrath/wdd430-group7.git
 cd wdd430-group7
-nvm use                   # Node 22 (Windows: nvm use 22)
+node --version            # v22.22.0 or a later v22 release
 npm install
 cp .env.example .env      # defaults work with the Docker database
-docker compose up -d db   # Postgres 16 on :5432
+docker compose up -d --wait db # start Postgres 16 and wait for its health check
 npm run db:deploy         # create the tables
 npm run db:seed           # load the passages
 npm run dev               # open http://localhost:5173
